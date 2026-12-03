@@ -49,6 +49,7 @@ Requires **Node ≥ 22.12** and **pnpm 11**. No API keys: market data comes from
   - Live tick flashes; virtualized (200 rows scroll at 60 fps).
   - Undo for every delete.
 - **Sectors:** Binance's sector tags (Layer 1, DeFi, AI, Meme, …), top 10 coins each by market cap (CoinGecko) with live daily change, plus US stocks and gold; copy any sector into a watchlist.
+- **Volume in plain terms:** how busy trading is versus the 20-day average, whether buyers or sellers led, today's pace, and 30 days of bars — for every symbol.
 - **Spot ETF flows:** daily net inflow/outflow of US spot crypto ETFs for BTC, ETH, SOL and 13 more coins, in the Signals and Details panels. Needs a free [CryptoETF](https://cryptoetf.today/en/api) key as `CRYPTOETF_API_KEY` in `.env.local`; it stays on the server.
 - **Search:** ⌘K / `/`. Fuzzy, volume-aware ranking, category tabs, recents and an "Add to list" picker.
 - **Chart:** Lightweight Charts v5.

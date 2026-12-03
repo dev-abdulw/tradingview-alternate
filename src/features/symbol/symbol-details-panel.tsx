@@ -8,6 +8,7 @@ import { useSettings } from "@/features/settings/settings-store";
 import { useShell } from "@/features/shell/shell-context";
 import { EtfFlowsCard } from "@/features/etf-flows/etf-flows-card";
 import { SignalsPanel } from "@/features/signals/signals-panel";
+import { VolumeCard } from "@/features/volume/volume-card";
 import { storageKey, zustandStorage } from "@/lib/persistence/kv";
 import { useInstrument, useTicker } from "@/lib/market-data/hooks";
 import { formatPercent, formatPrice, formatVolume } from "@/lib/market-data/precision";
@@ -176,6 +177,7 @@ export function SymbolDetailsPanel() {
               </div>
             )}
           </dl>
+          <VolumeCard symbol={key} className="mt-3" />
           <EtfFlowsCard base={instrument?.base} className="mt-3" />
         </div>
       )}

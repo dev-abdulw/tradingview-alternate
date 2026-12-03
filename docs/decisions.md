@@ -354,3 +354,13 @@ Daily net flows of US spot crypto ETFs, shown as a small card (latest day, last 
 - **Key stays server-side:** a Route Handler (`/api/etf-flows/[asset]`) adds the key and caches the upstream response for an hour (`use cache`, `cacheLife("hours")`); browsers get a 15-minute cache header. This is the app's first server route; everything else still runs in the browser. Set `CRYPTOETF_API_KEY` in `.env.local` and in the hosting environment.
 - **Weekends are dropped** (the feed reports them as 0), and so is today while it still reads 0, because funds report after the US close. Market holidays stay as flat days.
 - **Display only:** flows are not yet a Signals factor.
+
+### D59. Volume card in plain terms (user request, 2026-12-03)
+
+A "Volume" card that works for every symbol, in the same style as the ETF flows card. It sits in the Signals panel (all devices) and the Details tab (desktop and tablet).
+
+- **How busy:** yesterday's (last closed UTC day) volume in USDT vs the average of the 20 days before it, labelled Very quiet (<0.5×), Quiet (<0.8×), Normal (≤1.25×), Busy (≤2×) or Very busy. The label uses the 1-decimal ratio that's shown, so the two always agree.
+- **Who's pushing:** the share of volume from aggressive (market) buys, i.e. Binance's taker buy volume. Over 52% means buyers led, under 48% sellers, and in between is evenly matched. The card shows this for yesterday and the last 5 days.
+- **Today:** after the first 2 hours of the UTC day, today's volume so far is projected to a full day ("on pace for 2.3× normal").
+- **Bars:** the last 30 days, with height = volume, green or red by who led, a dashed line for the 20-day average, and today faded.
+- **Cost:** one 1D kline request (31 bars) per symbol, refreshed every 5 minutes. There's no key and no server.

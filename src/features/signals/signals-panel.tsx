@@ -6,6 +6,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { requestNotificationPermission } from "@/features/alerts/notify";
 import { EtfFlowsCard } from "@/features/etf-flows/etf-flows-card";
+import { VolumeCard } from "@/features/volume/volume-card";
 import { useInstrument } from "@/lib/market-data/hooks";
 import type { SymbolKey } from "@/lib/market-data/types";
 import { storageKey, zustandStorage } from "@/lib/persistence/kv";
@@ -98,6 +99,7 @@ export function SignalsPanel({ symbol }: { symbol: SymbolKey }) {
         <FactorList factors={selected.scorecard.factors} />
       )}
 
+      <VolumeCard symbol={symbol} />
       <EtfFlowsCard base={base} />
 
       <p className="border-t border-line pt-2 text-meta leading-relaxed text-fg-subtle">
