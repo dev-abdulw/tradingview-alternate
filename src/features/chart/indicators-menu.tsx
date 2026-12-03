@@ -1,10 +1,10 @@
 "use client";
 
-import { Activity, Check } from "lucide-react";
+import { Activity, Check, Sparkles } from "lucide-react";
 import { Button } from "@/ui/button";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { Tooltip } from "@/ui/tooltip";
-import { useChart } from "./chart-store";
+import { RECOMMENDED_INDICATORS, useChart } from "./chart-store";
 import {
   GROUP_LABEL,
   INDICATOR_KINDS,
@@ -85,6 +85,19 @@ export function IndicatorsMenu() {
             })}
           </div>
         ))}
+        <MenuSeparator />
+        <MenuItem
+          className="h-auto py-1.5"
+          icon={<Sparkles />}
+          onSelect={() => useChart.getState().applyRecommendedIndicators()}
+        >
+          <span className="flex flex-col">
+            <span>Use recommended set</span>
+            <span className="text-meta text-fg-subtle">
+              {RECOMMENDED_INDICATORS.map((k) => INDICATOR_META[k].short).join(", ")} · replaces current
+            </span>
+          </span>
+        </MenuItem>
         <div className="px-2 pt-2 pb-1 text-meta text-fg-subtle">
           On the chart, tap ⓘ next to an indicator for what it means. Hover a legend row to edit, hide or
           remove it.

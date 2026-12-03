@@ -20,7 +20,7 @@ const bars = (closes: number[]) => closes.map((c, i) => k(c, { time: i }));
 describe("indicator readings in plain words", () => {
   it("RSI zones", () => {
     const b = bars([1]);
-    expect(readIndicator("rsi", [[75]], b, 0)).toEqual({ text: "Overbought · may cool off", tone: "warn" });
+    expect(readIndicator("rsi", [[75]], b, 0)).toEqual({ text: "Overbought · may dip", tone: "warn" });
     expect(readIndicator("rsi", [[25]], b, 0)?.text).toBe("Oversold · may bounce");
     expect(readIndicator("rsi", [[55]], b, 0)).toEqual({ text: "Buyers have momentum", tone: "up" });
     expect(readIndicator("rsi", [[45]], b, 0)?.tone).toBe("down");
@@ -52,18 +52,16 @@ describe("indicator readings in plain words", () => {
     const fading = [2, 2, 2, 2, 1.5];
     const m = [5, 5, 5, 5, 5];
     const s = [3, 3, 3, 3, 3.5];
-    expect(readIndicator("macd", [fading, m, s], bars([1, 1, 1, 1, 1]), 4)?.text).toBe(
-      "Bullish · momentum fading",
-    );
+    expect(readIndicator("macd", [fading, m, s], bars([1, 1, 1, 1, 1]), 4)?.text).toBe("Bullish, but fading");
   });
 
   it("Supertrend flip and steady trend", () => {
     const up = [null, null, 5, 5, 5, 5, 5];
     const down = [6, 6, null, null, null, null, null];
     const b = bars([5, 5, 7, 7, 7, 7, 7]);
-    expect(readIndicator("supertrend", [up, down], b, 2)?.text).toBe("Trend just turned up ↑");
+    expect(readIndicator("supertrend", [up, down], b, 2)?.text).toBe("Just turned up ↑");
     expect(readIndicator("supertrend", [up, down], b, 6)).toEqual({
-      text: "Uptrend · line is support",
+      text: "Uptrend · support",
       tone: "up",
     });
   });
@@ -80,7 +78,7 @@ describe("indicator readings in plain words", () => {
 
   it("Bollinger: outside the bands reads as stretched", () => {
     const b = bars([110]);
-    expect(readIndicator("bb", [[100], [105], [95]], b, 0)?.text).toBe("Above upper band · stretched");
+    expect(readIndicator("bb", [[100], [105], [95]], b, 0)?.text).toBe("Above band · stretched");
   });
 });
 

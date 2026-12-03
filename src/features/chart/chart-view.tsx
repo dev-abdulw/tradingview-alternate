@@ -231,7 +231,7 @@ function Legend({
 
   return (
     <>
-      <div className="pointer-events-none absolute top-2 left-3 z-10 flex max-w-[calc(100%-90px)] flex-col gap-0.5 text-cell">
+      <div className="pointer-events-none absolute top-2 left-3 z-10 flex max-w-[calc(100%-72px)] flex-col gap-0.5 text-cell">
         <div className="flex flex-wrap items-baseline gap-x-2">
           <span className="font-semibold text-fg">{name}</span>
           <span className="text-fg-muted">{timeframe}</span>
@@ -299,7 +299,7 @@ function Legend({
         return (
           <div
             key={id}
-            className="pointer-events-none absolute left-3 z-10 max-w-[calc(100%-90px)] text-cell"
+            className="pointer-events-none absolute left-3 z-10 max-w-[calc(100%-72px)] text-cell"
             style={{ top: r.top + 4 }}
           >
             <IndicatorRow
@@ -381,12 +381,14 @@ function IndicatorRow({
         !config.visible && "opacity-50",
       )}
     >
-      <span className="flex items-center gap-1 text-fg-muted">
-        {indicatorLabel(config)}
+      <span className="flex shrink-0 items-center gap-1 text-fg-muted">
+        {/* Phones: short name + the plain-English reading; the numbers need a wider screen. */}
+        <span className="sm:hidden">{meta.short}</span>
+        <span className="hidden sm:inline">{indicatorLabel(config)}</span>
         <InfoTip title={meta.name} label={`What is ${meta.short}?`} about={meta.about} read={meta.read} />
       </span>{" "}
       {config.visible && (
-        <span className="num flex gap-2" style={{ color: valueColor }}>
+        <span className="num hidden gap-2 sm:flex" style={{ color: valueColor }}>
           {shown.map((x, i) => (
             // Real spaces between values so screen readers (and copy/paste) don't run them together.
             <span key={i}>

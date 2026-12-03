@@ -25,24 +25,36 @@ test("switching symbol and timeframe is under 300ms from cache", async ({ page }
   expect(await tf("4 hours", "4h")).toBeLessThan(300);
 });
 
-test("indicators add legends with live values and persist", async ({ page }) => {
+test("first open shows the recommended indicators with plain-English readings", async ({ page }) => {
   await openApp(page);
-  for (const name of [/Exponential moving average/, /Relative strength index/, /MACD/]) {
-    await page.getByRole("button", { name: "Indicators" }).click();
-    await page.getByRole("menuitem", { name }).click();
-  }
   const legends = page.locator(".group\\/ind");
-  await expect(legends).toHaveCount(3);
-  await expect(legends.first()).toContainText(/EMA 21 close [\d,]+\.\d+/);
-  // Plain-English readings next to each indicator.
-  await expect(legends.first()).toContainText(/Price (above|below)|Just crossed/);
-  await expect(legends.nth(1)).toContainText(/momentum|Overbought|Oversold/);
+  // EMA 21 + Supertrend on the price, RSI + MACD below: no setup needed.
+  await expect(legends).toHaveCount(4);
+  await expect(legends.nth(0)).toContainText(/EMA 21 close [\d,]+\.\d+/);
+  await expect(legends.nth(0)).toContainText(/Price (above|below)|Just crossed/);
+  await expect(legends.nth(1)).toContainText(/Uptrend|Downtrend|Just turned/);
+  await expect(legends.nth(2)).toContainText(/momentum|Overbought|Oversold/);
+  await expect(legends.nth(3)).toContainText(/Bullish|Bearish/);
   // ⓘ explains what the indicator does.
   await page.getByRole("button", { name: "What is RSI?" }).click();
   await expect(page.getByRole("dialog")).toContainText("How to read it");
   await page.keyboard.press("Escape");
+});
+
+test("indicators can be added, persist, and reset to the recommended set", async ({ page }) => {
+  await openApp(page);
+  for (const name of [/ADX/, /Money flow index/]) {
+    await page.getByRole("button", { name: "Indicators" }).click();
+    await page.getByRole("menuitem", { name }).click();
+  }
+  const legends = page.locator(".group\\/ind");
+  await expect(legends).toHaveCount(6);
+  await expect(legends.filter({ hasText: "ADX" })).toContainText(/trend|choppy/);
   await page.reload();
-  await expect(page.locator(".group\\/ind")).toHaveCount(3);
+  await expect(page.locator(".group\\/ind")).toHaveCount(6);
+  await page.getByRole("button", { name: "Indicators" }).click();
+  await page.getByRole("menuitem", { name: /Use recommended set/ }).click();
+  await expect(page.locator(".group\\/ind")).toHaveCount(4);
 });
 
 test("drawings are saved per symbol and survive a reload", async ({ page }) => {

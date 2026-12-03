@@ -386,7 +386,7 @@ A "Volume" card that works for every symbol, in the same style as the ETF flows 
   - It opens on hover (mouse), on tap (touch) and from the keyboard (`InfoTip`, a Radix popover, since hover-only tooltips don't work on phones).
   - The Indicators menu groups indicators by Trend / Momentum / Volume / Volatility. Each item has a one-line description, and hovering it shows the full explanation.
 - **A plain-English reading per indicator, on the chart:**
-  - Examples: "Overbought · may cool off", "Bullish crossover ↑", "Squeeze · big move may come", "No clear trend · choppy", "Moves ~0.8% per candle · volatile".
+  - Examples: "Overbought · may dip", "Bullish crossover ↑", "Squeeze · move may come", "No clear trend · choppy", "~0.8%/candle · volatile".
   - They're shown as a colored chip in the legend that follows the crosshair, so you can read any past candle.
   - They come from pure functions over the exact series the chart draws (`indicator-readings.ts`, unit-tested), so the words can't disagree with the lines.
   - A "cross" counts for 3 bars; a squeeze means the narrowest Bollinger width in 120 bars.
@@ -421,3 +421,12 @@ A "Volume" card that works for every symbol, in the same style as the ETF flows 
 - **Phones get the tools:** a ✎ Drawing tools menu in the chart toolbar, with the same tools, magnet, hide and clear.
 
 **Tests:** drag rules, position maths and touch hit-testing are pure functions in `geometry.ts` with unit tests. A browser test covers press-drag drawing, copy/delete from the bar and placing a long position. Real touch gestures were checked on iPhone 13 and SE sizes (draw, move by finger 12px off the line, move an endpoint, delete, place a position).
+
+### D62. Recommended indicators on by default (user feedback, 2026-12-03)
+
+- **The chart opens with the recommended set:**
+  - **EMA 21** (trend and pullbacks) and **Supertrend** (trend direction and flips) on the price.
+  - **RSI** (overbought / oversold) and **MACD** (momentum shifts) below.
+  - Volume always has its own reading.
+- **Existing users:** the persisted chart state went to v3. Anyone whose saved indicator list was empty gets the set once; anyone who picked their own keeps it. The Indicators menu has **Use recommended set** to return to it.
+- **Phones:** legend rows show the short name, the ⓘ and the plain-English reading, and hide the raw numbers (still on the price scale; shown from the `sm` breakpoint up). Readings were tightened to about 23 characters so none truncate on a 390px phone (e.g. "Downtrend · resistance", "Bearish, but easing").

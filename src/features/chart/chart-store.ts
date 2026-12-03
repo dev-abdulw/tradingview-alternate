@@ -60,6 +60,8 @@ type ChartState = {
   addIndicator: (kind: IndicatorKind) => string;
   updateIndicator: (id: string, patch: Partial<Omit<IndicatorConfig, "id" | "kind">>) => void;
   removeIndicator: (id: string) => void;
+  /** Replace the indicators with the recommended starter set. */
+  applyRecommendedIndicators: () => void;
   setTool: (t: DrawingTool) => void;
   toggleMagnet: () => void;
   toggleDrawingsHidden: () => void;
@@ -81,6 +83,20 @@ function withMirrors<T extends { panes: ChartPane[]; activePane: number }>(s: T)
   return { ...s, symbol: p.symbol, timeframe: p.timeframe };
 }
 
+/**
+ * The starter set: trend on the price (EMA 21, Supertrend) and momentum below
+ * (RSI, MACD). Volume always has its own pane and reading. Each shows a
+ * plain-English reading and an ⓘ explanation in the legend.
+ */
+export const RECOMMENDED_INDICATORS: IndicatorKind[] = ["ema", "supertrend", "rsi", "macd"];
+
+export function recommendedIndicators(): IndicatorConfig[] {
+  return RECOMMENDED_INDICATORS.map((kind) => {
+    const meta = INDICATOR_META[kind];
+    return { id: newId(), kind, visible: true, color: meta.color, params: { ...meta.defaults } };
+  });
+}
+
 export const useChart = create<ChartState>()(
   persist(
     (set, get) => {
@@ -95,7 +111,7 @@ export const useChart = create<ChartState>()(
         chartType: "candles",
         scaleMode: "linear",
         autoScale: true,
-        indicators: [],
+        indicators: recommendedIndicators(),
         tool: "cursor",
         magnet: false,
         drawingsHidden: false,
@@ -147,6 +163,7 @@ export const useChart = create<ChartState>()(
             ),
           })),
         removeIndicator: (id) => set((s) => ({ indicators: s.indicators.filter((c) => c.id !== id) })),
+        applyRecommendedIndicators: () => set({ indicators: recommendedIndicators() }),
         setTool: (tool) => set({ tool }),
         toggleMagnet: () => set((s) => ({ magnet: !s.magnet })),
         toggleDrawingsHidden: () => set((s) => ({ drawingsHidden: !s.drawingsHidden })),
@@ -154,7 +171,7 @@ export const useChart = create<ChartState>()(
     },
     {
       name: storageKey("chart"),
-      version: 2,
+      version: 3,
       storage: createJSONStorage(() => zustandStorage),
       partialize: (s) => ({
         panes: s.panes,
@@ -170,8 +187,12 @@ export const useChart = create<ChartState>()(
         drawingsHidden: s.drawingsHidden,
       }),
       // v1 stored a single symbol/timeframe: lift it into pane 0.
+      // v3 adds the recommended indicators for anyone who had none (people who chose their own keep them).
       migrate: (persisted, version) => {
-        const p = (persisted ?? {}) as Record<string, unknown>;
+        let p = (persisted ?? {}) as Record<string, unknown>;
+        if (version < 3 && (!Array.isArray(p.indicators) || p.indicators.length === 0)) {
+          p = { ...p, indicators: recommendedIndicators() };
+        }
         if (version < 2) {
           const tf = (TIMEFRAMES as readonly string[]).includes(p.timeframe as string)
             ? (p.timeframe as Timeframe)

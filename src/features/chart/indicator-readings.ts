@@ -108,9 +108,9 @@ export function readIndicator(
         }
       }
       const pos = (bar.close - lower) / (upper - lower);
-      if (pos >= 1) return { text: "Above upper band · stretched", tone: "warn" };
-      if (pos <= 0) return { text: "Below lower band · stretched", tone: "warn" };
-      if (narrowest && seen >= 60) return { text: "Squeeze · big move may come", tone: "warn" };
+      if (pos >= 1) return { text: "Above band · stretched", tone: "warn" };
+      if (pos <= 0) return { text: "Below band · stretched", tone: "warn" };
+      if (narrowest && seen >= 60) return { text: "Squeeze · move may come", tone: "warn" };
       if (pos > 0.8) return { text: "Near upper band", tone: "up" };
       if (pos < 0.2) return { text: "Near lower band", tone: "down" };
       return { text: "Inside the bands", tone: "neutral" };
@@ -118,8 +118,8 @@ export function readIndicator(
     case "vwap": {
       if (!num(v0)) return null;
       return bar.close >= v0
-        ? { text: "Above VWAP · buyers lead today", tone: "up" }
-        : { text: "Below VWAP · sellers lead today", tone: "down" };
+        ? { text: "Buyers lead today", tone: "up" }
+        : { text: "Sellers lead today", tone: "down" };
     }
     case "supertrend": {
       const up = at(values[0], i);
@@ -134,16 +134,16 @@ export function readIndicator(
       }
       if (flipped)
         return {
-          text: isUp ? "Trend just turned up ↑" : "Trend just turned down ↓",
+          text: isUp ? "Just turned up ↑" : "Just turned down ↓",
           tone: isUp ? "up" : "down",
         };
       return isUp
-        ? { text: "Uptrend · line is support", tone: "up" }
-        : { text: "Downtrend · line is resistance", tone: "down" };
+        ? { text: "Uptrend · support", tone: "up" }
+        : { text: "Downtrend · resistance", tone: "down" };
     }
     case "rsi": {
       if (!num(v0)) return null;
-      if (v0 >= 70) return { text: "Overbought · may cool off", tone: "warn" };
+      if (v0 >= 70) return { text: "Overbought · may dip", tone: "warn" };
       if (v0 <= 30) return { text: "Oversold · may bounce", tone: "warn" };
       return v0 >= 50
         ? { text: "Buyers have momentum", tone: "up" }
@@ -161,11 +161,11 @@ export function readIndicator(
       const growing = num(prev) && Math.abs(hist) > Math.abs(prev);
       if (hist >= 0)
         return {
-          text: growing ? "Bullish · momentum building" : "Bullish · momentum fading",
+          text: growing ? "Bullish · building" : "Bullish, but fading",
           tone: growing ? "up" : "neutral",
         };
       return {
-        text: growing ? "Bearish · momentum building" : "Bearish · momentum fading",
+        text: growing ? "Bearish · building" : "Bearish, but easing",
         tone: growing ? "down" : "neutral",
       };
     }
@@ -177,7 +177,7 @@ export function readIndicator(
       const turningUp = num(d) && k >= d;
       if (k >= 80)
         return {
-          text: cross !== null && !turningUp ? "Overbought · turning down" : "Overbought",
+          text: cross !== null && !turningUp ? "Overbought · turning" : "Overbought",
           tone: "warn",
         };
       if (k <= 20)
@@ -199,7 +199,8 @@ export function readIndicator(
       if (!num(v0) || bar.close === 0) return null;
       const avg = trailingMean(values[0]!, i - 1, 50);
       const pct = (v0 / bar.close) * 100;
-      const move = `Moves ~${pct < 1 ? pct.toFixed(2) : pct.toFixed(1)}% per candle`;
+      // Short enough for a phone legend: "~0.8%/candle · volatile".
+      const move = `~${pct < 1 ? pct.toFixed(2) : pct.toFixed(1)}%/candle`;
       if (!num(avg) || avg === 0) return { text: move, tone: "neutral" };
       const r = v0 / avg;
       if (r >= 1.3) return { text: `${move} · volatile`, tone: "warn" };
@@ -215,8 +216,8 @@ export function readIndicator(
     }
     case "mfi": {
       if (!num(v0)) return null;
-      if (v0 >= 80) return { text: "Overbought · heavy buying", tone: "warn" };
-      if (v0 <= 20) return { text: "Oversold · heavy selling", tone: "warn" };
+      if (v0 >= 80) return { text: "Overbought · heavy buys", tone: "warn" };
+      if (v0 <= 20) return { text: "Oversold · heavy sells", tone: "warn" };
       return v0 >= 50
         ? { text: "Money flowing in", tone: "up" }
         : { text: "Money flowing out", tone: "down" };
