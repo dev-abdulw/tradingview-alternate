@@ -65,6 +65,40 @@ test("drawings are saved per symbol and survive a reload", async ({ page }) => {
   await expect.poll(saved).toEqual(["trend", "hline"]);
 });
 
+test("drawing like TradingView: press-drag to draw, positions, and the options bar", async ({ page }) => {
+  await openApp(page);
+  const box = (await chartCanvas(page).boundingBox())!;
+  const types = () =>
+    page.evaluate(() =>
+      JSON.parse(localStorage.getItem("markets:drawings") ?? "{}").rows?.map(
+        (r: { data: { type: string; points: unknown[] } }) => `${r.data.type}:${r.data.points.length}`,
+      ),
+    );
+  // Press and drag draws a trend line in one gesture (and shows a hint while the tool is on).
+  await page.locator("body").press("t");
+  await expect(page.getByRole("status").filter({ hasText: "Trend line" })).toBeVisible();
+  await page.mouse.move(box.x + box.width * 0.3, box.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.5, box.y + 140, { steps: 10 });
+  await page.mouse.up();
+  await expect.poll(types).toEqual(["trend:2"]);
+  // The new drawing is selected, with TradingView-style options.
+  const bar = page.getByRole("toolbar", { name: "Trend line options" });
+  await expect(bar).toBeVisible();
+  await bar.getByRole("button", { name: "Copy" }).click();
+  await expect.poll(types).toEqual(["trend:2", "trend:2"]);
+  await page
+    .getByRole("toolbar", { name: "Trend line options" })
+    .getByRole("button", { name: "Delete" })
+    .click();
+  await expect.poll(types).toEqual(["trend:2"]);
+  // A long position is one click: entry, target and stop.
+  await page.locator("body").press("l");
+  await page.mouse.click(box.x + box.width * 0.45, box.y + 260);
+  await expect.poll(types).toEqual(["trend:2", "long:3"]);
+  await expect(page.getByRole("toolbar", { name: "Long position options" })).toBeVisible();
+});
+
 test("alert from the chart's context menu triggers a toast", async ({ page, context }) => {
   await context.grantPermissions(["notifications"]);
   await openApp(page);

@@ -100,6 +100,38 @@ export const HorizontalLineIcon = (p: IconProps) => (
   </Svg>
 );
 
+export const HorizontalRayIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="3" cy="8" r="1.5" fill="currentColor" />
+    <path d="M4.5 8h10" />
+    <path d="M12 5.5l2.5 2.5-2.5 2.5" />
+  </Svg>
+);
+
+export const VerticalLineIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M8 1.5v13" />
+    <circle cx="8" cy="8" r="1.5" fill="currentColor" />
+  </Svg>
+);
+
+/** Long position: green target zone above the entry, red stop zone below. */
+export const LongPositionIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="2.5" y="2.5" width="11" height="6" rx="0.5" fill="currentColor" fillOpacity="0.25" />
+    <rect x="2.5" y="8.5" width="11" height="4" rx="0.5" />
+    <path d="M5.5 6.5L8 4l2.5 2.5" />
+  </Svg>
+);
+
+export const ShortPositionIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="2.5" y="3.5" width="11" height="4" rx="0.5" />
+    <rect x="2.5" y="7.5" width="11" height="6" rx="0.5" fill="currentColor" fillOpacity="0.25" />
+    <path d="M5.5 9.5L8 12l2.5-2.5" />
+  </Svg>
+);
+
 export const RectangleToolIcon = (p: IconProps) => (
   <Svg {...p}>
     <rect x="2.5" y="4" width="11" height="8" rx="0.5" />

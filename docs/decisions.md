@@ -394,3 +394,30 @@ A "Volume" card that works for every symbol, in the same style as the ETF flows 
   - The volume pane now has a dashed 20-candle average line.
   - The legend shows the average and a reading, e.g. "2.3× avg · heavy buying", which says "so far" on the open candle.
   - Wording is kept short enough to fit on a 320px phone; the full text is in the chip's title.
+
+### D61. Drawing tools behave like TradingView (user request, 2026-12-03)
+
+**Glitches fixed:**
+
+- **Press-and-drag panned the chart instead of drawing.** Placement now supports both TradingView gestures: click, click (with a rubber band) **and** press-drag-release. While placing or dragging, the chart doesn't pan or zoom: the layer stops mousedown/touchstart/touchmove in the capture phase. This was verified on the time axis for every tool, with a control drag that still pans.
+- **Moving a whole drawing snapped it to candle prices** with the magnet on. The magnet now applies only to placed points and handles, as on TradingView.
+- **Touch:**
+  - Hit tolerance is 14px for fingers vs 6px for a mouse; handles are bigger on touch, and the nearest handle wins.
+  - `pointercancel` commits the drag instead of leaving it stuck.
+  - Hover states are mouse-only.
+- **Drawings could be painted under candles.** They're now a series primitive on the price series with `zOrder: "top"`, re-attached when the chart type recreates the series.
+- **Rays were clipped with the canvas bitmap height** instead of the media height.
+
+**Added:**
+
+- **New tools:**
+  - Horizontal ray (J) and vertical line (V).
+  - **Long / Short position** (L / S): one click places the entry. The box starts about 160px wide with a 2:1 reward:risk.
+  - Positions have four handles: entry, target, stop and right edge; the box can't flip.
+  - Labels show the target and stop price with %, and R:R.
+- **Selected-drawing bar** (like TradingView's): color, line width (1–4px), style (solid / dashed / dotted), copy (⌘/Ctrl+D) and delete. Delete was impossible on phones before.
+  - Style is stored as optional fields, so old drawings still load.
+- **A hint while a tool is active**, e.g. "Trend line · Click two points, or press and drag" ("Tap" on touch), with a cancel button.
+- **Phones get the tools:** a ✎ Drawing tools menu in the chart toolbar, with the same tools, magnet, hide and clear.
+
+**Tests:** drag rules, position maths and touch hit-testing are pure functions in `geometry.ts` with unit tests. A browser test covers press-drag drawing, copy/delete from the bar and placing a long position. Real touch gestures were checked on iPhone 13 and SE sizes (draw, move by finger 12px off the line, move an endpoint, delete, place a position).

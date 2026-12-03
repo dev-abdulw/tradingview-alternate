@@ -6,7 +6,11 @@ import { LocalCollection, type CollectionRepository } from "@/lib/persistence/co
 import { newId, nowIso } from "@/lib/persistence/schema";
 import { toast } from "@/ui/toast";
 import { INDICATOR_COLORS, type IndicatorColor } from "../indicator-config";
-import type { Anchor, DrawingType } from "./geometry";
+import { DRAWING_TYPES, type Anchor, type DrawingType } from "./geometry";
+
+export const LINE_STYLES = ["solid", "dashed", "dotted"] as const;
+export type LineStyleName = (typeof LINE_STYLES)[number];
+export type DrawingStyle = { color?: IndicatorColor; width?: 1 | 2 | 3 | 4; style?: LineStyleName };
 
 /** Mirrors the `drawings` table: geometry lives in the `data` jsonb column. */
 export const drawingRow = z.object({
@@ -15,12 +19,15 @@ export const drawingRow = z.object({
   market: z.string().min(1),
   symbol: z.string().min(1),
   data: z.object({
-    type: z.enum(["hline", "trend", "ray", "rect", "fib"]),
+    type: z.enum(DRAWING_TYPES),
     points: z
       .array(z.object({ t: z.number(), p: z.number() }))
       .min(1)
-      .max(2),
+      .max(3),
     color: z.enum(INDICATOR_COLORS),
+    // Optional so drawings saved before these existed still load.
+    width: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).optional(),
+    style: z.enum(LINE_STYLES).optional(),
   }),
   created_at: z.string(),
   updated_at: z.string(),
@@ -39,6 +46,9 @@ type State = {
   init(): Promise<void>;
   add(key: SymbolKey, type: DrawingType, points: Anchor[], color?: IndicatorColor): string;
   updatePoints(id: string, points: Anchor[]): void;
+  updateStyle(id: string, style: DrawingStyle): void;
+  /** Copy a drawing, nudged right so the copy is visible; selects the copy. */
+  duplicate(id: string, nudgeSec: number): void;
   remove(id: string): void;
   removeAll(key: SymbolKey): void;
   select(id: string | null): void;
@@ -82,6 +92,29 @@ export const useDrawings = create<State>()((set, get) => ({
     if (!r) return;
     const row = { ...r, data: { ...r.data, points }, updated_at: nowIso() };
     set((s) => ({ rows: { ...s.rows, [id]: row } }));
+    repo.upsert([row]).catch(persistFail);
+  },
+
+  updateStyle(id, style) {
+    const r = get().rows[id];
+    if (!r) return;
+    const row = { ...r, data: { ...r.data, ...style }, updated_at: nowIso() };
+    set((s) => ({ rows: { ...s.rows, [id]: row } }));
+    repo.upsert([row]).catch(persistFail);
+  },
+
+  duplicate(id, nudgeSec) {
+    const r = get().rows[id];
+    if (!r) return;
+    const t = nowIso();
+    const row: DrawingRow = {
+      ...r,
+      id: newId(),
+      data: { ...r.data, points: r.data.points.map((a) => ({ t: a.t + nudgeSec, p: a.p })) },
+      created_at: t,
+      updated_at: t,
+    };
+    set((s) => ({ rows: { ...s.rows, [row.id]: row }, selectedId: row.id }));
     repo.upsert([row]).catch(persistFail);
   },
 

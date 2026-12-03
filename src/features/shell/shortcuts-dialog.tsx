@@ -1,5 +1,6 @@
 "use client";
 
+import { DRAWING_TOOLS } from "@/features/chart/drawings/tools";
 import { formatHotkey, isMac } from "@/lib/hooks/use-hotkeys";
 import { Dialog, DialogBody, DialogContent } from "@/ui/dialog";
 import { Kbd } from "@/ui/kbd";
@@ -49,11 +50,8 @@ function groups(): { title: string; rows: Row[] }[] {
     {
       title: "Chart",
       rows: [
-        ["Trend line", [["T"]]],
-        ["Ray", [["R"]]],
-        ["Horizontal line", [["H"]]],
-        ["Rectangle", [["B"]]],
-        ["Fibonacci retracement", [["F"]]],
+        ...DRAWING_TOOLS.map((t): [string, string[][]] => [t.label, [[t.key]]]),
+        ["Copy selected drawing", [h("mod+d")]],
         ["Cancel drawing / deselect", [["Esc"]]],
         ["Delete selected drawing", [["⌫"]]],
         ["Alert at a price", [["Right-click"]]],

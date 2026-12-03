@@ -22,6 +22,7 @@ import { useChartColors } from "./chart-colors";
 import type { ChartController } from "./chart-controller";
 import { useChart } from "./chart-store";
 import { DrawingsLayer } from "./drawings/drawings-layer";
+import { DrawingHint, SelectedDrawingBar } from "./drawings/drawing-controls";
 import { drawingsFor, useDrawings } from "./drawings/drawings-store";
 
 export function ChartOverlays({
@@ -35,7 +36,21 @@ export function ChartOverlays({
 }) {
   useDrawingLayer(controller, paneIndex, symbol);
   useAlertLines(controller, symbol);
-  return <ChartContextMenu controller={controller} symbol={symbol} />;
+  const isActive = useChart((s) => s.activePane === paneIndex);
+  const tool = useChart((s) => s.tool);
+  const timeframe = useChart((s) => s.panes[paneIndex]?.timeframe ?? "1h");
+  const colors = useChartColors();
+  const selected = useDrawings((s) => (s.selectedId ? s.rows[s.selectedId] : undefined));
+  const selectedHere = selected && drawingsFor({ [selected.id]: selected }, symbol).length > 0;
+  return (
+    <>
+      <ChartContextMenu controller={controller} symbol={symbol} />
+      {isActive && tool !== "cursor" && <DrawingHint />}
+      {isActive && tool === "cursor" && selected && selectedHere && (
+        <SelectedDrawingBar drawing={selected} colors={colors} timeframeMs={TIMEFRAME_MS[timeframe]} />
+      )}
+    </>
+  );
 }
 
 /* -------------------------------- drawings -------------------------------- */

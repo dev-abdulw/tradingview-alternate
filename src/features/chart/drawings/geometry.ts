@@ -1,14 +1,41 @@
 /**
  * Pure geometry for chart drawings: time ↔ logical-index mapping (works past
- * the last bar, where the chart has no timestamps) and hit testing.
+ * the last bar, where the chart has no timestamps), hit testing, drag rules and
+ * position (long/short) maths. No DOM, so it's unit-tested directly.
  */
 
-export type DrawingType = "hline" | "trend" | "ray" | "rect" | "fib";
+export type DrawingType = "trend" | "ray" | "hline" | "hray" | "vline" | "rect" | "fib" | "long" | "short";
+export const DRAWING_TYPES = [
+  "trend",
+  "ray",
+  "hline",
+  "hray",
+  "vline",
+  "rect",
+  "fib",
+  "long",
+  "short",
+] as const satisfies readonly DrawingType[];
+
 /** A drawing anchor: time in seconds (UTC), price in quote units. */
 export type Anchor = { t: number; p: number };
 
-export const POINTS_NEEDED: Record<DrawingType, 1 | 2> = { hline: 1, trend: 2, ray: 2, rect: 2, fib: 2 };
+/** Clicks needed to place. Positions are placed with one click (entry) and sensible defaults. */
+export const POINTS_NEEDED: Record<DrawingType, 1 | 2> = {
+  trend: 2,
+  ray: 2,
+  hline: 1,
+  hray: 1,
+  vline: 1,
+  rect: 2,
+  fib: 2,
+  long: 1,
+  short: 1,
+};
+
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1] as const;
+
+export const isPosition = (t: DrawingType): t is "long" | "short" => t === "long" || t === "short";
 
 /**
  * Logical (fractional bar index) for a time. Inside the data it interpolates
@@ -55,7 +82,7 @@ export function distToSegment(p: Pt, a: Pt, b: Pt): number {
   return Math.hypot(p.x - (a.x + u * dx), p.y - (a.y + u * dy));
 }
 
-/** Ray from a through b, clipped to a box of width `w` (extends to the right/left edge). */
+/** Ray from a through b, clipped to a w×h box (extends to whichever edge it meets first). */
 export function rayEnd(a: Pt, b: Pt, w: number, h: number): Pt {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
@@ -73,25 +100,114 @@ export function fibPrices(a: Anchor, b: Anchor): { level: number; price: number 
   return FIB_LEVELS.map((level) => ({ level, price: b.p + (a.p - b.p) * level }));
 }
 
+/* -------------------------------- positions ------------------------------- */
+
+/**
+ * A position is stored as three anchors: [entry (start time, entry price),
+ * target (end time, target price), stop (end time, stop price)].
+ */
+export function positionAnchors(
+  type: "long" | "short",
+  entry: Anchor,
+  endT: number,
+  riskPrice: number,
+): Anchor[] {
+  const dir = type === "long" ? 1 : -1;
+  // Default reward:risk of 2, like TradingView's starting box.
+  return [entry, { t: endT, p: entry.p + dir * 2 * riskPrice }, { t: endT, p: entry.p - dir * riskPrice }];
+}
+
+export type PositionStats = {
+  /** Price move to target / stop, as a fraction of entry (always positive when on the right side). */
+  targetPct: number;
+  stopPct: number;
+  /** Reward ÷ risk; null when the stop is on the wrong side or at the entry. */
+  rr: number | null;
+};
+
+export function positionStats(type: "long" | "short", pts: readonly Anchor[]): PositionStats | null {
+  const [e, t, s] = pts;
+  if (!e || !t || !s || e.p === 0) return null;
+  const dir = type === "long" ? 1 : -1;
+  const reward = dir * (t.p - e.p);
+  const risk = dir * (e.p - s.p);
+  return { targetPct: reward / e.p, stopPct: risk / e.p, rr: risk > 0 ? reward / risk : null };
+}
+
+/* ---------------------------------- drag ---------------------------------- */
+
+/** Which part of a drawing is being dragged: the whole thing, or one handle. */
+export type DragPart = "body" | number;
+
+/**
+ * New anchors while dragging. `start` is where the drag began, `cur` where the
+ * pointer is now (both as anchors). Positions have four handles:
+ * 0 = entry (left edge, entry price), 1 = target, 2 = stop, 3 = right edge.
+ */
+export function applyDrag(
+  type: DrawingType,
+  original: readonly Anchor[],
+  part: DragPart,
+  start: Anchor,
+  cur: Anchor,
+): Anchor[] {
+  if (part === "body") {
+    const dt = cur.t - start.t;
+    const dp = cur.p - start.p;
+    return original.map((a) => ({ t: a.t + dt, p: a.p + dp }));
+  }
+  if (isPosition(type)) {
+    const [e, t, s] = original as [Anchor, Anchor, Anchor];
+    switch (part) {
+      case 0:
+        return [{ t: cur.t, p: cur.p }, t, s];
+      case 1:
+        return [e, { t: t.t, p: cur.p }, s];
+      case 2:
+        return [e, t, { t: s.t, p: cur.p }];
+      default:
+        // Right edge: never let the box collapse or flip past the entry.
+        return [e, { t: Math.max(cur.t, e.t + 1), p: t.p }, { t: Math.max(cur.t, e.t + 1), p: s.p }];
+    }
+  }
+  return original.map((a, i) => (i === part ? cur : a));
+}
+
+/* ---------------------------------- hits ---------------------------------- */
+
 export type HitShape =
   | { type: "hline"; y: number }
+  | { type: "vline"; x: number }
   | { type: "segment"; a: Pt; b: Pt }
   | { type: "rect"; a: Pt; b: Pt }
-  | { type: "fib"; a: Pt; b: Pt; ys: number[] };
+  | { type: "fib"; a: Pt; b: Pt; ys: number[] }
+  | { type: "position"; x0: number; x1: number; ys: [number, number, number] };
 
-/** Hit test in pixels. Returns "handle-<i>" when near an anchor, "body" when on the shape, or null. */
+/** Default hit tolerance in px for a mouse; touch should pass a larger one. */
+export const HIT_TOLERANCE = { mouse: 6, touch: 14 } as const;
+
+/** Hit test in pixels. Handles win over the body so endpoints stay grabbable on short lines. */
 export function hitTest(
   shape: HitShape,
-  anchors: Pt[],
+  handles: Pt[],
   p: Pt,
-  tol = 6,
+  tol: number = HIT_TOLERANCE.mouse,
 ): { part: "body" } | { part: "handle"; index: number } | null {
-  for (let i = 0; i < anchors.length; i++) {
-    if (Math.hypot(p.x - anchors[i]!.x, p.y - anchors[i]!.y) <= tol + 2) return { part: "handle", index: i };
-  }
+  let best = -1;
+  let bestD = tol + 3;
+  handles.forEach((h, i) => {
+    const d = Math.hypot(p.x - h.x, p.y - h.y);
+    if (d <= bestD) {
+      best = i;
+      bestD = d;
+    }
+  });
+  if (best >= 0) return { part: "handle", index: best };
   switch (shape.type) {
     case "hline":
       return Math.abs(p.y - shape.y) <= tol ? { part: "body" } : null;
+    case "vline":
+      return Math.abs(p.x - shape.x) <= tol ? { part: "body" } : null;
     case "segment":
       return distToSegment(p, shape.a, shape.b) <= tol ? { part: "body" } : null;
     case "rect": {
@@ -107,6 +223,13 @@ export function hitTest(
       const x1 = Math.max(shape.a.x, shape.b.x) + tol;
       if (p.x < x0 || p.x > x1) return null;
       return shape.ys.some((y) => Math.abs(p.y - y) <= tol) ? { part: "body" } : null;
+    }
+    case "position": {
+      const x0 = Math.min(shape.x0, shape.x1) - tol;
+      const x1 = Math.max(shape.x0, shape.x1) + tol;
+      const y0 = Math.min(...shape.ys) - tol;
+      const y1 = Math.max(...shape.ys) + tol;
+      return p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1 ? { part: "body" } : null;
     }
   }
 }

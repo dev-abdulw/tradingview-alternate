@@ -1,21 +1,12 @@
 "use client";
 
 import { Crosshair, Eye, EyeOff, Magnet, Trash2 } from "lucide-react";
-import type { ReactNode } from "react";
-import { useChart, type DrawingTool } from "@/features/chart/chart-store";
+import { Fragment } from "react";
+import { useChart } from "@/features/chart/chart-store";
 import { useDrawings } from "@/features/chart/drawings/drawings-store";
+import { DRAWING_TOOLS } from "@/features/chart/drawings/tools";
 import { useHotkeys } from "@/lib/hooks/use-hotkeys";
 import { IconButton } from "@/ui/icon-button";
-import { FibIcon, HorizontalLineIcon, RayIcon, RectangleToolIcon, TrendLineIcon } from "@/ui/icons";
-
-const TOOLS: { id: DrawingTool; label: string; icon: ReactNode; key: string }[] = [
-  { id: "cursor", label: "Crosshair", icon: <Crosshair />, key: "Esc" },
-  { id: "trend", label: "Trend line", icon: <TrendLineIcon />, key: "T" },
-  { id: "ray", label: "Ray", icon: <RayIcon />, key: "R" },
-  { id: "hline", label: "Horizontal line", icon: <HorizontalLineIcon />, key: "H" },
-  { id: "rect", label: "Rectangle", icon: <RectangleToolIcon />, key: "B" },
-  { id: "fib", label: "Fibonacci retracement", icon: <FibIcon />, key: "F" },
-];
 
 /** Left drawing rail: tools apply to the active chart; drawings are saved per symbol. */
 export function DrawingToolbar() {
@@ -26,31 +17,41 @@ export function DrawingToolbar() {
 
   useHotkeys(
     Object.fromEntries(
-      TOOLS.filter((t) => t.id !== "cursor").map((t) => [
-        t.key.toLowerCase(),
-        () => setTool(tool === t.id ? "cursor" : t.id),
-      ]),
+      DRAWING_TOOLS.map((t) => [t.key.toLowerCase(), () => setTool(tool === t.id ? "cursor" : t.id)]),
     ),
   );
 
   return (
     <nav
       aria-label="Drawing tools"
-      className="flex w-11 shrink-0 flex-col items-center gap-0.5 bg-panel py-1.5"
+      className="flex w-11 shrink-0 [scrollbar-width:none] flex-col items-center gap-0.5 overflow-y-auto bg-panel py-1.5"
     >
-      {TOOLS.map((t) => (
-        <IconButton
-          key={t.id}
-          size="md"
-          label={t.label}
-          icon={t.icon}
-          shortcut={t.key}
-          tooltipSide="right"
-          active={tool === t.id}
-          onClick={() => setTool(t.id)}
-        />
+      <IconButton
+        size="md"
+        label="Crosshair"
+        icon={<Crosshair />}
+        shortcut="Esc"
+        tooltipSide="right"
+        active={tool === "cursor"}
+        onClick={() => setTool("cursor")}
+      />
+      {DRAWING_TOOLS.map((t, i) => (
+        <Fragment key={t.id}>
+          {i > 0 && DRAWING_TOOLS[i - 1]!.group !== t.group && (
+            <div aria-hidden="true" className="my-1 h-px w-6 shrink-0 bg-line" />
+          )}
+          <IconButton
+            size="md"
+            label={t.label}
+            icon={t.icon}
+            shortcut={t.key}
+            tooltipSide="right"
+            active={tool === t.id}
+            onClick={() => setTool(tool === t.id ? "cursor" : t.id)}
+          />
+        </Fragment>
       ))}
-      <div aria-hidden="true" className="my-1 h-px w-6 bg-line" />
+      <div aria-hidden="true" className="my-1 h-px w-6 shrink-0 bg-line" />
       <IconButton
         size="md"
         label={magnet ? "Magnet on (snap to OHLC)" : "Magnet off"}

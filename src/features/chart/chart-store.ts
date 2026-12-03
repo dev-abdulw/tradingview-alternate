@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { DrawingType } from "./drawings/geometry";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { DEFAULT_SETTINGS, type Timeframe } from "@/features/settings/settings-store";
 import { isSymbolKey } from "@/lib/market-data/symbol-key";
@@ -27,7 +28,7 @@ export const PANE_COUNT: Record<LayoutMode, number> = { "1": 1, "2h": 2, "2x2": 
 export const SCALE_MODES = ["linear", "log", "percent"] as const;
 export type ScaleMode = (typeof SCALE_MODES)[number];
 
-export type DrawingTool = "cursor" | "hline" | "trend" | "ray" | "rect" | "fib";
+export type DrawingTool = "cursor" | DrawingType;
 
 export type ChartPane = { id: string; symbol: SymbolKey; timeframe: Timeframe };
 

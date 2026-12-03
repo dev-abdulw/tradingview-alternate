@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ChartOverlays } from "@/features/chart/chart-overlays";
 import { useChart } from "@/features/chart/chart-store";
 import { ChartView } from "@/features/chart/chart-view";
+import { DrawingMenu } from "@/features/chart/drawings/drawing-menu";
 import { IndicatorsMenu } from "@/features/chart/indicators-menu";
 import { TimeframePicker } from "@/features/chart/timeframe-picker";
 import { SignalsPanel } from "@/features/signals/signals-panel";
@@ -35,6 +36,7 @@ export function MobileChart() {
         <TimeframePicker />
         <ChartTypeMenu />
         <IndicatorsMenu />
+        <DrawingMenu />
         <IconButton
           label="Create alert"
           icon={<Bell />}
