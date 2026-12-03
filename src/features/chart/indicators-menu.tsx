@@ -4,7 +4,7 @@ import { Activity, Check, Sparkles } from "lucide-react";
 import { Button } from "@/ui/button";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { Tooltip } from "@/ui/tooltip";
-import { RECOMMENDED_INDICATORS, useChart } from "./chart-store";
+import { hasRecommendedSet, RECOMMENDED_INDICATORS, useChart } from "./chart-store";
 import {
   GROUP_LABEL,
   INDICATOR_KINDS,
@@ -36,6 +36,7 @@ export function IndicatorsMenu() {
   const indicators = useChart((s) => s.indicators);
   const toggle = useChart((s) => s.toggleIndicator);
   const count = (k: string) => indicators.filter((c) => c.kind === k).length;
+  const recommendedOn = hasRecommendedSet(indicators);
   return (
     <Menu>
       <MenuTrigger asChild>
@@ -90,13 +91,15 @@ export function IndicatorsMenu() {
         <MenuSeparator />
         <MenuItem
           className="h-auto py-1.5"
-          icon={<Sparkles />}
-          onSelect={() => useChart.getState().applyRecommendedIndicators()}
+          role="menuitemcheckbox"
+          aria-checked={recommendedOn}
+          icon={recommendedOn ? <Check /> : <Sparkles />}
+          onSelect={() => useChart.getState().toggleRecommendedIndicators()}
         >
           <span className="flex flex-col">
             <span>Use recommended set</span>
             <span className="text-meta text-fg-subtle">
-              {RECOMMENDED_INDICATORS.map((k) => INDICATOR_META[k].short).join(", ")} · replaces current
+              {RECOMMENDED_INDICATORS.map((k) => INDICATOR_META[k].short).join(", ")} · click again to remove
             </span>
           </span>
         </MenuItem>

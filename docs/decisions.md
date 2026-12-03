@@ -430,3 +430,11 @@ A "Volume" card that works for every symbol, in the same style as the ETF flows 
   - Volume always has its own reading.
 - **Existing users:** the persisted chart state went to v3. Anyone whose saved indicator list was empty gets the set once; anyone who picked their own keeps it. The Indicators menu has **Use recommended set** to return to it.
 - **Phones:** legend rows show the short name, the ⓘ and the plain-English reading, and hide the raw numbers (still on the price scale; shown from the `sm` breakpoint up). Readings were tightened to about 23 characters so none truncate on a 390px phone (e.g. "Downtrend · resistance", "Bearish, but easing").
+
+**Update (same day): the recommended set is opt-in** (user request).
+
+- **The chart starts clean.** **Use recommended set** in the Indicators menu is a switch:
+  - On: adds whichever of EMA 21 / Supertrend / RSI / MACD is missing (no duplicates) and shows ✓.
+  - Off: removes those four and leaves anything else.
+- **Indicator items toggle the same way:** click a checked item to remove it.
+- **Persisted chart state v4:** the set that v3 added automatically is removed again, but only if it's untouched (same kinds, order, colors and default params). Customised setups are kept.

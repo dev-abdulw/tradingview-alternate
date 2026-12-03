@@ -25,10 +25,17 @@ test("switching symbol and timeframe is under 300ms from cache", async ({ page }
   expect(await tf("4 hours", "4h")).toBeLessThan(300);
 });
 
-test("first open shows the recommended indicators with plain-English readings", async ({ page }) => {
+test("recommended set is opt-in: one click adds it with plain-English readings, another removes it", async ({
+  page,
+}) => {
   await openApp(page);
   const legends = page.locator(".group\\/ind");
-  // EMA 21 + Supertrend on the price, RSI + MACD below: no setup needed.
+  await expect(legends).toHaveCount(0); // the chart starts clean
+  const recommended = () => page.getByRole("menuitemcheckbox", { name: /Use recommended set/ });
+  await page.getByRole("button", { name: "Indicators" }).click();
+  await expect(recommended()).toHaveAttribute("aria-checked", "false");
+  await recommended().click();
+  // EMA 21 + Supertrend on the price, RSI + MACD below.
   await expect(legends).toHaveCount(4);
   await expect(legends.nth(0)).toContainText(/EMA 21 close [\d,]+\.\d+/);
   await expect(legends.nth(0)).toContainText(/Price (above|below)|Just crossed/);
@@ -39,16 +46,21 @@ test("first open shows the recommended indicators with plain-English readings", 
   await page.getByRole("button", { name: "What is RSI?" }).click();
   await expect(page.getByRole("dialog")).toContainText("How to read it");
   await page.keyboard.press("Escape");
+  // Clicking it again removes the set.
+  await page.getByRole("button", { name: "Indicators" }).click();
+  await expect(recommended()).toHaveAttribute("aria-checked", "true");
+  await recommended().click();
+  await expect(legends).toHaveCount(0);
 });
 
-test("indicators can be added, persist, and reset to the recommended set", async ({ page }) => {
+test("indicators toggle on and off, persist, and mix with the recommended set", async ({ page }) => {
   await openApp(page);
   for (const name of [/ADX/, /Money flow index/]) {
     await page.getByRole("button", { name: "Indicators" }).click();
     await page.getByRole("menuitemcheckbox", { name }).click();
   }
   const legends = page.locator(".group\\/ind");
-  await expect(legends).toHaveCount(6);
+  await expect(legends).toHaveCount(2);
   // Clicking a checked indicator again removes it (no duplicates).
   await page.getByRole("button", { name: "Indicators" }).click();
   await expect(page.getByRole("menuitemcheckbox", { name: /Money flow index/ })).toHaveAttribute(
@@ -56,16 +68,20 @@ test("indicators can be added, persist, and reset to the recommended set", async
     "true",
   );
   await page.getByRole("menuitemcheckbox", { name: /Money flow index/ }).click();
-  await expect(legends).toHaveCount(5);
+  await expect(legends).toHaveCount(1);
   await page.getByRole("button", { name: "Indicators" }).click();
   await page.getByRole("menuitemcheckbox", { name: /Money flow index/ }).click();
-  await expect(legends).toHaveCount(6);
+  await expect(legends).toHaveCount(2);
   await expect(legends.filter({ hasText: "ADX" })).toContainText(/trend|choppy/);
   await page.reload();
+  await expect(page.locator(".group\\/ind")).toHaveCount(2);
+  await page.getByRole("button", { name: "Indicators" }).click();
+  // The recommended set adds on top and is removed on its own, leaving these two.
+  await page.getByRole("menuitemcheckbox", { name: /Use recommended set/ }).click();
   await expect(page.locator(".group\\/ind")).toHaveCount(6);
   await page.getByRole("button", { name: "Indicators" }).click();
-  await page.getByRole("menuitem", { name: /Use recommended set/ }).click();
-  await expect(page.locator(".group\\/ind")).toHaveCount(4);
+  await page.getByRole("menuitemcheckbox", { name: /Use recommended set/ }).click();
+  await expect(page.locator(".group\\/ind")).toHaveCount(2);
 });
 
 test("drawings are saved per symbol and survive a reload", async ({ page }) => {

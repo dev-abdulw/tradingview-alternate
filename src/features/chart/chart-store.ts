@@ -62,8 +62,11 @@ type ChartState = {
   toggleIndicator: (kind: IndicatorKind) => void;
   updateIndicator: (id: string, patch: Partial<Omit<IndicatorConfig, "id" | "kind">>) => void;
   removeIndicator: (id: string) => void;
-  /** Replace the indicators with the recommended starter set. */
-  applyRecommendedIndicators: () => void;
+  /**
+   * "Use recommended set" switch: adds whichever of the set is missing, or, when the
+   * whole set is already on the chart, removes it. Other indicators are untouched.
+   */
+  toggleRecommendedIndicators: () => void;
   setTool: (t: DrawingTool) => void;
   toggleMagnet: () => void;
   toggleDrawingsHidden: () => void;
@@ -86,11 +89,29 @@ function withMirrors<T extends { panes: ChartPane[]; activePane: number }>(s: T)
 }
 
 /**
- * The starter set: trend on the price (EMA 21, Supertrend) and momentum below
- * (RSI, MACD). Volume always has its own pane and reading. Each shows a
- * plain-English reading and an ⓘ explanation in the legend.
+ * The recommended set (opt-in from the Indicators menu): trend on the price
+ * (EMA 21, Supertrend) and momentum below (RSI, MACD). Volume always has its own
+ * pane and reading. Each shows a plain-English reading and an ⓘ explanation.
  */
 export const RECOMMENDED_INDICATORS: IndicatorKind[] = ["ema", "supertrend", "rsi", "macd"];
+
+export const hasRecommendedSet = (indicators: IndicatorConfig[]) =>
+  RECOMMENDED_INDICATORS.every((k) => indicators.some((c) => c.kind === k));
+
+/** True if this is exactly the set that v3 added on its own (untouched), so v4 can take it back. */
+function isUntouchedAutoSet(list: unknown): boolean {
+  if (!Array.isArray(list) || list.length !== RECOMMENDED_INDICATORS.length) return false;
+  return list.every((c: Partial<IndicatorConfig>, i) => {
+    const kind = RECOMMENDED_INDICATORS[i]!;
+    const meta = INDICATOR_META[kind];
+    return (
+      c?.kind === kind &&
+      c.visible === true &&
+      c.color === meta.color &&
+      JSON.stringify(c.params) === JSON.stringify(meta.defaults)
+    );
+  });
+}
 
 export function recommendedIndicators(): IndicatorConfig[] {
   return RECOMMENDED_INDICATORS.map((kind) => {
@@ -113,7 +134,7 @@ export const useChart = create<ChartState>()(
         chartType: "candles",
         scaleMode: "linear",
         autoScale: true,
-        indicators: recommendedIndicators(),
+        indicators: [],
         tool: "cursor",
         magnet: false,
         drawingsHidden: false,
@@ -170,7 +191,16 @@ export const useChart = create<ChartState>()(
             ),
           })),
         removeIndicator: (id) => set((s) => ({ indicators: s.indicators.filter((c) => c.id !== id) })),
-        applyRecommendedIndicators: () => set({ indicators: recommendedIndicators() }),
+        toggleRecommendedIndicators: () =>
+          set((s) => {
+            if (hasRecommendedSet(s.indicators)) {
+              return { indicators: s.indicators.filter((c) => !RECOMMENDED_INDICATORS.includes(c.kind)) };
+            }
+            const missing = recommendedIndicators().filter(
+              (r) => !s.indicators.some((c) => c.kind === r.kind),
+            );
+            return { indicators: [...s.indicators, ...missing] };
+          }),
         setTool: (tool) => set({ tool }),
         toggleMagnet: () => set((s) => ({ magnet: !s.magnet })),
         toggleDrawingsHidden: () => set((s) => ({ drawingsHidden: !s.drawingsHidden })),
@@ -178,7 +208,7 @@ export const useChart = create<ChartState>()(
     },
     {
       name: storageKey("chart"),
-      version: 3,
+      version: 4,
       storage: createJSONStorage(() => zustandStorage),
       partialize: (s) => ({
         panes: s.panes,
@@ -194,12 +224,11 @@ export const useChart = create<ChartState>()(
         drawingsHidden: s.drawingsHidden,
       }),
       // v1 stored a single symbol/timeframe: lift it into pane 0.
-      // v3 adds the recommended indicators for anyone who had none (people who chose their own keep them).
+      // v3 briefly added the recommended set automatically; v4 makes it opt-in again and
+      // removes that auto-added set if it was never touched (anything customised is kept).
       migrate: (persisted, version) => {
         let p = (persisted ?? {}) as Record<string, unknown>;
-        if (version < 3 && (!Array.isArray(p.indicators) || p.indicators.length === 0)) {
-          p = { ...p, indicators: recommendedIndicators() };
-        }
+        if (version === 3 && isUntouchedAutoSet(p.indicators)) p = { ...p, indicators: [] };
         if (version < 2) {
           const tf = (TIMEFRAMES as readonly string[]).includes(p.timeframe as string)
             ? (p.timeframe as Timeframe)
