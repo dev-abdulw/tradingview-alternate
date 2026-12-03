@@ -364,3 +364,14 @@ A "Volume" card that works for every symbol, in the same style as the ETF flows 
 - **Today:** after the first 2 hours of the UTC day, today's volume so far is projected to a full day ("on pace for 2.3× normal").
 - **Bars:** the last 30 days, with height = volume, green or red by who led, a dashed line for the 20-day average, and today faded.
 - **Cost:** one 1D kline request (31 bars) per symbol, refreshed every 5 minutes. There's no key and no server.
+
+**Update (same day): Day / Week / Month switch** (user request). The card now has a remembered period switch:
+
+| Period | Candle                | "Normal" = average of | Buyer share over | Bars shown |
+| ------ | --------------------- | --------------------- | ---------------- | ---------- |
+| Day    | 1D (UTC day)          | previous 20 days      | 5 days           | 30         |
+| Week   | 1W (Monday 00:00 UTC) | previous 12 weeks     | 4 weeks          | 26         |
+| Month  | 1M (calendar month)   | previous 6 months     | 3 months         | 12         |
+
+- **Pace:** the current period's projection appears once 8% of it has passed (about 2h of a day, 13h of a week or 2.5 days of a month). It uses the candle's real length, so months of different lengths are handled.
+- **Young listings:** these average whatever history exists (at least 2 closed periods), and the sentence names the real span (e.g. "4-month average").
