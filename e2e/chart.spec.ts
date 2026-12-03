@@ -34,6 +34,13 @@ test("indicators add legends with live values and persist", async ({ page }) => 
   const legends = page.locator(".group\\/ind");
   await expect(legends).toHaveCount(3);
   await expect(legends.first()).toContainText(/EMA 21 close [\d,]+\.\d+/);
+  // Plain-English readings next to each indicator.
+  await expect(legends.first()).toContainText(/Price (above|below)|Just crossed/);
+  await expect(legends.nth(1)).toContainText(/momentum|Overbought|Oversold/);
+  // ⓘ explains what the indicator does.
+  await page.getByRole("button", { name: "What is RSI?" }).click();
+  await expect(page.getByRole("dialog")).toContainText("How to read it");
+  await page.keyboard.press("Escape");
   await page.reload();
   await expect(page.locator(".group\\/ind")).toHaveCount(3);
 });

@@ -3,10 +3,35 @@
 import { Activity, Check } from "lucide-react";
 import { Button } from "@/ui/button";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/ui/menu";
+import { Tooltip } from "@/ui/tooltip";
 import { useChart } from "./chart-store";
-import { INDICATOR_KINDS, INDICATOR_META } from "./indicator-config";
+import {
+  GROUP_LABEL,
+  INDICATOR_KINDS,
+  INDICATOR_META,
+  type IndicatorGroup,
+  type IndicatorKind,
+} from "./indicator-config";
 
-/** Add indicators. Overlays draw on the price pane; RSI and MACD get their own panes. */
+/** One line under each name, so the menu explains itself before you add anything. */
+const TAGLINE: Record<IndicatorKind, string> = {
+  sma: "Smooth average price · trend direction",
+  ema: "Faster average · trend and pullbacks",
+  supertrend: "Trend line that flips up or down",
+  adx: "Is there a trend, and how strong?",
+  rsi: "Overbought / oversold, 0–100",
+  macd: "Momentum building or fading",
+  stochrsi: "Fast overbought / oversold signals",
+  vwap: "Today's average price paid",
+  obv: "Is volume flowing in or out?",
+  mfi: "Buying vs selling pressure, with volume",
+  bb: "Price range · squeezes before big moves",
+  atr: "How much price moves per candle",
+};
+
+const GROUPS: IndicatorGroup[] = ["trend", "momentum", "volume", "volatility"];
+
+/** Add indicators, grouped by what they tell you. Hover an item for a plain-words explanation. */
 export function IndicatorsMenu() {
   const indicators = useChart((s) => s.indicators);
   const add = useChart((s) => s.addIndicator);
@@ -24,32 +49,45 @@ export function IndicatorsMenu() {
           )}
         </Button>
       </MenuTrigger>
-      <MenuContent className="w-64">
-        <MenuLabel>Overlays</MenuLabel>
-        {INDICATOR_KINDS.filter((k) => INDICATOR_META[k].pane === "overlay").map((k) => (
-          <MenuItem
-            key={k}
-            onSelect={() => add(k)}
-            shortcut={INDICATOR_META[k].short}
-            icon={count(k) ? <Check /> : <span className="size-4" />}
-          >
-            {INDICATOR_META[k].name}
-          </MenuItem>
-        ))}
-        <MenuSeparator />
-        <MenuLabel>Oscillators (own pane)</MenuLabel>
-        {INDICATOR_KINDS.filter((k) => INDICATOR_META[k].pane === "own").map((k) => (
-          <MenuItem
-            key={k}
-            onSelect={() => add(k)}
-            shortcut={INDICATOR_META[k].short}
-            icon={count(k) ? <Check /> : <span className="size-4" />}
-          >
-            {INDICATOR_META[k].name}
-          </MenuItem>
+      <MenuContent className="w-80">
+        {GROUPS.map((g, gi) => (
+          <div key={g} role="group" aria-label={GROUP_LABEL[g]}>
+            {gi > 0 && <MenuSeparator />}
+            <MenuLabel>{GROUP_LABEL[g]}</MenuLabel>
+            {INDICATOR_KINDS.filter((k) => INDICATOR_META[k].group === g).map((k) => {
+              const m = INDICATOR_META[k];
+              return (
+                <Tooltip
+                  key={k}
+                  side="right"
+                  align="start"
+                  content={
+                    <span className="block max-w-64 leading-relaxed">
+                      {m.about}
+                      <br />
+                      <span className="opacity-80">{m.read}</span>
+                    </span>
+                  }
+                >
+                  <MenuItem
+                    onSelect={() => add(k)}
+                    className="h-auto py-1.5"
+                    shortcut={m.pane === "own" ? "pane" : undefined}
+                    icon={count(k) ? <Check /> : <span className="size-4" />}
+                  >
+                    <span className="flex flex-col">
+                      <span>{m.name}</span>
+                      <span className="text-meta text-fg-subtle">{TAGLINE[k]}</span>
+                    </span>
+                  </MenuItem>
+                </Tooltip>
+              );
+            })}
+          </div>
         ))}
         <div className="px-2 pt-2 pb-1 text-meta text-fg-subtle">
-          Hover a legend row on the chart to edit, hide or remove.
+          On the chart, tap ⓘ next to an indicator for what it means. Hover a legend row to edit, hide or
+          remove it.
         </div>
       </MenuContent>
     </Menu>

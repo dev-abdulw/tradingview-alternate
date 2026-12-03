@@ -1,7 +1,7 @@
 /**
  * Imperative owner of one Lightweight Charts instance. React passes it data and
  * settings; it never re-renders the chart. Panes: 0 = price (+ overlays),
- * 1 = volume, 2… = indicators with their own pane (RSI, MACD).
+ * 1 = volume (+ its 20-candle average), 2… = indicators with their own pane (RSI, MACD, ADX…).
  */
 import {
   AreaSeries,
@@ -36,11 +36,16 @@ import {
   type Bar,
   type Series,
 } from "@/lib/indicators/indicators";
-import { formatPrice } from "@/lib/market-data/precision";
+import { atr, dmi, mfi, obv, stochRsi, supertrend } from "@/lib/indicators/advanced";
+import { formatPrice, formatVolume } from "@/lib/market-data/precision";
 import type { Kline } from "@/lib/market-data/types";
 import type { ChartColors } from "./chart-colors";
 import type { ChartType, ScaleMode } from "./chart-store";
 import { INDICATOR_META, type IndicatorConfig } from "./indicator-config";
+import { readIndicator, readVolume, type Reading } from "./indicator-readings";
+
+/** Candles averaged for the volume pane's "normal" line. */
+const VOLUME_AVG = 20;
 
 export const toTime = (ms: number) => Math.floor(ms / 1000) as UTCTimestamp;
 
@@ -54,6 +59,8 @@ export class ChartController {
   readonly chart: IChartApi;
   private mainSeries: ISeriesApi<SeriesType>;
   private volume: ISeriesApi<"Histogram">;
+  private volumeAvg: ISeriesApi<"Line">;
+  private volumeAvgValues: Series = [];
   private type: ChartType = "candles";
   private colors: ChartColors;
   private bars: readonly Kline[] = [];
@@ -123,6 +130,7 @@ export class ChartController {
       { priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false },
       1,
     );
+    this.volumeAvg = this.volume.getPane().addSeries(LineSeries, this.volumeAvgStyle());
     this.layoutPanes();
 
     this.chart.subscribeCrosshairMove(this.onCrosshair);
@@ -160,6 +168,7 @@ export class ChartController {
       timeScale: { borderColor: colors.border },
     });
     this.mainSeries.applyOptions(this.mainStyle(this.type));
+    this.volumeAvg.applyOptions(this.volumeAvgStyle());
     this.renderVolume();
     this.rebuildIndicators([...this.overlays.values(), ...this.panes].map((s) => s.config));
     this.renderAlertLines();
@@ -284,6 +293,16 @@ export class ChartController {
     const d = disp[disp.length - 1]!;
     this.updateMainPoint(d);
     this.volume.update(this.volumePoint(last));
+    this.volumeAvgValues = sma(
+      bars.map((b) => b.volume),
+      VOLUME_AVG,
+    );
+    const avg = this.volumeAvgValues[bars.length - 1];
+    this.volumeAvg.update(
+      avg === null || avg === undefined
+        ? { time: toTime(last.time) }
+        : { time: toTime(last.time), value: avg },
+    );
     this.recomputeIndicators(false);
   }
 
@@ -332,7 +351,18 @@ export class ChartController {
       bar: this.bars[i] ?? null,
       prev: this.bars[i - 1] ?? null,
       volume: this.bars[i]?.volume ?? null,
+      volumeAvg: this.volumeAvgValues[i] ?? null,
+      volumeReading: readVolume(this.bars, this.volumeAvgValues, i),
       indicators: Object.fromEntries(all.map((s) => [s.config.id, s.values.map((v) => v[i] ?? null)])),
+      /** Plain-English reading per indicator ("Overbought", "Uptrend"…). */
+      readings: Object.fromEntries(
+        all
+          .filter((s) => s.config.visible)
+          .map((s): [string, Reading | null] => [
+            s.config.id,
+            readIndicator(s.config.kind, s.values, this.bars, i),
+          ]),
+      ),
     };
   }
 
@@ -497,6 +527,34 @@ export class ChartController {
 
   private renderVolume() {
     this.volume.setData(this.bars.map((b) => this.volumePoint(b)));
+    this.volumeAvgValues = sma(
+      this.bars.map((b) => b.volume),
+      VOLUME_AVG,
+    );
+    this.volumeAvg.setData(
+      this.bars.map((b, i) => {
+        const v = this.volumeAvgValues[i];
+        return v === null || v === undefined ? { time: toTime(b.time) } : { time: toTime(b.time), value: v };
+      }),
+    );
+  }
+
+  /** The volume pane's average line: quiet, dashed, so the bars stay the focus. */
+  private volumeAvgStyle() {
+    const locale = this.locale;
+    return {
+      color: withA(this.colors.text, 0.7),
+      lineWidth: 1 as const,
+      lineStyle: LineStyle.Dashed,
+      priceLineVisible: false,
+      lastValueVisible: false,
+      crosshairMarkerVisible: false,
+      priceFormat: {
+        type: "custom" as const,
+        minMove: 0.01,
+        formatter: (v: number) => formatVolume(v, locale),
+      },
+    };
   }
 
   private layoutPanes() {
@@ -528,6 +586,30 @@ export class ChartController {
         const m = macd(src, p.fast ?? 12, p.slow ?? 26, p.signal ?? 9);
         return [m.hist, m.macd, m.signal];
       }
+      case "supertrend": {
+        const st = supertrend(this.bars, p.length ?? 10, p.mult ?? 3);
+        // Two series so each trend leg draws in its own color with a clean break at flips.
+        return [
+          st.line.map((v, i) => (st.direction[i] === 1 ? v : null)),
+          st.line.map((v, i) => (st.direction[i] === -1 ? v : null)),
+        ];
+      }
+      case "stochrsi": {
+        const s = stochRsi(src, p.length ?? 14, p.length ?? 14, p.k ?? 3, p.d ?? 3);
+        return [s.k, s.d];
+      }
+      case "adx": {
+        const d = dmi(this.bars, p.length ?? 14);
+        return [d.adx, d.plus, d.minus];
+      }
+      case "atr":
+        return [atr(this.bars, p.length ?? 14)];
+      case "obv": {
+        const o = obv(this.bars);
+        return [o, ema(o, 20)];
+      }
+      case "mfi":
+        return [mfi(this.bars, p.length ?? 14)];
     }
   }
 
@@ -589,35 +671,77 @@ export class ChartController {
           },
           0,
         );
-      const series = c.kind === "bb" ? [line(1), line(0.75), line(0.75)] : [line()];
+      const trendLine = (lineColor: string) =>
+        this.chart.addSeries(
+          LineSeries,
+          {
+            color: lineColor,
+            lineWidth: 2,
+            priceLineVisible: false,
+            lastValueVisible: false,
+            crosshairMarkerVisible: false,
+            priceFormat,
+          },
+          0,
+        );
+      const series =
+        c.kind === "bb"
+          ? [line(1), line(0.75), line(0.75)]
+          : c.kind === "supertrend"
+            ? [trendLine(this.colors.up), trendLine(this.colors.down)]
+            : [line()];
       this.overlays.set(c.id, { config: c, series, values: [] });
     }
     visible
       .filter((x) => INDICATOR_META[x.kind].pane === "own")
       .forEach((c, k) => {
         const paneIndex = 2 + k;
+        const meta = INDICATOR_META[c.kind];
         const color = this.colors.token(c.color);
         let series: ISeriesApi<SeriesType>[];
-        if (c.kind === "rsi") {
-          const s = this.chart.addSeries(
+        if (c.kind !== "macd") {
+          const locale = this.locale;
+          const priceFormat =
+            meta.format === "volume"
+              ? { type: "custom" as const, minMove: 1, formatter: (v: number) => formatVolume(v, locale) }
+              : this.fixedFormat(meta.format === "price" ? Math.max(2, this.decimals) : 2);
+          // Line colors per output (first = the indicator's own color).
+          const lineColors: { color: string; style?: LineStyle; width?: 1 | 2 }[] =
+            c.kind === "stochrsi"
+              ? [{ color }, { color: this.colors.warning }]
+              : c.kind === "adx"
+                ? [{ color, width: 2 }, { color: this.colors.up }, { color: this.colors.down }]
+                : c.kind === "obv"
+                  ? [{ color }, { color: withA(this.colors.text, 0.7), style: LineStyle.Dashed }]
+                  : [{ color }];
+          const first = this.chart.addSeries(
             LineSeries,
-            {
-              color,
-              lineWidth: 1,
-              priceLineVisible: false,
-              priceFormat: this.fixedFormat(2),
-            },
+            { color, lineWidth: lineColors[0]?.width ?? 1, priceLineVisible: false, priceFormat },
             paneIndex,
           );
-          for (const level of [70, 30])
-            s.createPriceLine({
+          // Attach the rest through the pane object so they always share one pane.
+          const pane = first.getPane();
+          series = [
+            first,
+            ...lineColors.slice(1).map((l) =>
+              pane.addSeries(LineSeries, {
+                color: l.color,
+                lineWidth: l.width ?? 1,
+                lineStyle: l.style ?? LineStyle.Solid,
+                priceLineVisible: false,
+                lastValueVisible: false,
+                priceFormat,
+              }),
+            ),
+          ];
+          for (const level of meta.levels ?? [])
+            first.createPriceLine({
               price: level,
               color: this.colors.crosshair,
               lineStyle: LineStyle.Dashed,
               lineWidth: 1,
               axisLabelVisible: false,
             });
-          series = [s];
         } else {
           const fmt = this.fixedFormat(Math.max(2, this.decimals));
           const hist = this.chart.addSeries(

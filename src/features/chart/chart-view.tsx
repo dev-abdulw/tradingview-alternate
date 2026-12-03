@@ -11,12 +11,14 @@ import type { Timeframe } from "@/lib/market-data/timeframes";
 import type { Instrument, Kline, SymbolKey } from "@/lib/market-data/types";
 import { cn } from "@/lib/utils/cn";
 import { Button } from "@/ui/button";
+import { InfoTip } from "@/ui/info-tip";
 import { useChartColors, type ChartColors } from "./chart-colors";
 import { ChartController } from "./chart-controller";
 import { useChart } from "./chart-store";
 import { crosshairBus } from "./crosshair-bus";
 import { IndicatorControls } from "./indicator-settings";
-import { INDICATOR_META, indicatorLabel, type IndicatorConfig } from "./indicator-config";
+import { INDICATOR_META, indicatorLabel, VOLUME_INFO, type IndicatorConfig } from "./indicator-config";
+import type { Reading, Tone } from "./indicator-readings";
 
 export type ChartViewProps = {
   paneIndex: number;
@@ -258,14 +260,34 @@ function Legend({
           )}
         </div>
         {overlays.map((c) => (
-          <IndicatorRow key={c.id} config={c} values={v.indicators[c.id]} colors={colors} fmt={fmt} />
+          <IndicatorRow
+            key={c.id}
+            config={c}
+            values={v.indicators[c.id]}
+            reading={v.readings[c.id] ?? null}
+            colors={colors}
+            fmt={fmt}
+          />
         ))}
       </div>
 
       {rects[1] && (
-        <div className="pointer-events-none absolute left-3 z-10 text-cell" style={{ top: rects[1].top + 4 }}>
-          <span className="text-fg-subtle">Vol </span>
-          <span className={cn("num", dir)}>{v.volume === null ? "—" : formatVolume(v.volume, locale)}</span>
+        <div
+          className="pointer-events-none absolute left-3 z-10 flex h-5 max-w-[calc(100%-72px)] items-center gap-2 text-cell whitespace-nowrap"
+          style={{ top: rects[1].top + 4 }}
+        >
+          <span className="flex items-center gap-1 text-fg-subtle">
+            Vol
+            <InfoTip title="Volume" label="What does volume show?" {...VOLUME_INFO} />
+          </span>{" "}
+          <span className={cn("num", dir)}>{v.volume === null ? "—" : formatVolume(v.volume, locale)}</span>{" "}
+          {v.volumeAvg !== null && (
+            // The dashed line shows the average on phones; the number only fits on wider screens.
+            <span className="num hidden text-fg-subtle sm:inline">
+              avg {formatVolume(v.volumeAvg, locale)}
+            </span>
+          )}
+          <ReadingChip reading={v.volumeReading} />
         </div>
       )}
 
@@ -273,17 +295,27 @@ function Legend({
         const c = indicators.find((x) => x.id === id);
         const r = rects[2 + k];
         if (!c || !r) return null;
+        const format = INDICATOR_META[c.kind].format;
         return (
           <div
             key={id}
-            className="pointer-events-none absolute left-3 z-10 text-cell"
+            className="pointer-events-none absolute left-3 z-10 max-w-[calc(100%-90px)] text-cell"
             style={{ top: r.top + 4 }}
           >
             <IndicatorRow
               config={c}
               values={v.indicators[c.id]}
+              reading={v.readings[c.id] ?? null}
               colors={colors}
-              fmt={(n) => (n === null || n === undefined ? "—" : n.toFixed(2))}
+              fmt={(n) =>
+                n === null || n === undefined
+                  ? "—"
+                  : format === "volume"
+                    ? formatVolume(n, locale)
+                    : format === "price"
+                      ? formatPrice(n, Math.max(2, d), locale)
+                      : n.toFixed(2)
+              }
             />
           </div>
         );
@@ -292,30 +324,69 @@ function Legend({
   );
 }
 
+const TONE_CLASS: Record<Tone, string> = {
+  up: "bg-up-muted text-up",
+  down: "bg-down-muted text-down",
+  warn: "bg-warning-muted text-warning",
+  neutral: "bg-panel/85 text-fg-muted",
+};
+
+/** Plain-English status next to an indicator: "Overbought", "Uptrend", "2.1× average · heavy buying". */
+function ReadingChip({ reading }: { reading: Reading | null | undefined }) {
+  if (!reading) return null;
+  // Solid panel underneath: the tint alone is translucent, and candles behind it hurt legibility.
+  return (
+    <span className="min-w-0 shrink overflow-hidden rounded-[4px] bg-panel">
+      <span
+        className={cn(
+          "block max-w-[280px] truncate px-1.5 text-meta leading-5 font-medium",
+          TONE_CLASS[reading.tone],
+        )}
+        title={reading.text}
+      >
+        {reading.text}
+      </span>
+    </span>
+  );
+}
+
 function IndicatorRow({
   config,
   values,
+  reading,
   colors,
   fmt,
 }: {
   config: IndicatorConfig;
   values: (number | null)[] | undefined;
+  reading: Reading | null;
   colors: ChartColors;
   fmt: (n: number | null | undefined) => string;
 }) {
+  const meta = INDICATOR_META[config.kind];
   const color = colors.token(config.color);
   // MACD values are [hist, macd, signal]; show macd, signal, hist.
-  const shown = config.kind === "macd" && values ? [values[1], values[2], values[0]] : (values ?? []);
+  // Supertrend has an up and a down leg; only one is defined at a time.
+  const shown =
+    config.kind === "macd" && values
+      ? [values[1], values[2], values[0]]
+      : config.kind === "supertrend" && values
+        ? [values[0] ?? values[1] ?? null]
+        : (values ?? []);
+  const valueColor = config.kind === "supertrend" ? (values?.[0] != null ? colors.up : colors.down) : color;
   return (
     <div
       className={cn(
-        "group/ind pointer-events-auto flex h-5 items-center gap-2",
+        "group/ind pointer-events-auto flex h-5 min-w-0 items-center gap-2 whitespace-nowrap",
         !config.visible && "opacity-50",
       )}
     >
-      <span className="text-fg-muted">{indicatorLabel(config)}</span>{" "}
+      <span className="flex items-center gap-1 text-fg-muted">
+        {indicatorLabel(config)}
+        <InfoTip title={meta.name} label={`What is ${meta.short}?`} about={meta.about} read={meta.read} />
+      </span>{" "}
       {config.visible && (
-        <span className="num flex gap-2" style={{ color }}>
+        <span className="num flex gap-2" style={{ color: valueColor }}>
           {shown.map((x, i) => (
             // Real spaces between values so screen readers (and copy/paste) don't run them together.
             <span key={i}>
@@ -324,6 +395,12 @@ function IndicatorRow({
             </span>
           ))}
         </span>
+      )}
+      {config.visible && reading && (
+        <>
+          {" "}
+          <ReadingChip reading={reading} />
+        </>
       )}
       <span className="opacity-0 transition-opacity group-hover/ind:opacity-100 focus-within:opacity-100">
         <IndicatorControls config={config} colors={colors} />

@@ -11,7 +11,7 @@ import { useChart } from "./chart-store";
 import {
   INDICATOR_COLORS,
   INDICATOR_META,
-  PARAM_LABEL,
+  paramLabel,
   type IndicatorConfig,
   type IndicatorParams,
 } from "./indicator-config";
@@ -55,29 +55,41 @@ export function IndicatorControls({ config, colors }: { config: IndicatorConfig;
                 <NumberField
                   key={`${f}-${config.params[f]}`}
                   field={f}
+                  label={paramLabel(config.kind, f)}
                   value={config.params[f] as number}
                   onCommit={(v) => update(config.id, { params: { [f]: v } as IndicatorParams })}
                 />
               ),
             )}
-            <span className="text-cell font-medium text-fg-muted">Color</span>
-            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Line color">
-              {INDICATOR_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  role="radio"
-                  aria-checked={config.color === c}
-                  aria-label={c}
-                  onClick={() => update(config.id, { color: c })}
-                  className={cn(
-                    "size-5 rounded-full ring-offset-2 ring-offset-elevated",
-                    config.color === c && "ring-2 ring-accent",
-                  )}
-                  style={{ background: colors.token(c) }}
-                />
-              ))}
-            </div>
+            {meta.fields.length === 0 && (
+              <p className="col-span-2 text-cell text-fg-muted">No settings to change.</p>
+            )}
+            {config.kind === "supertrend" ? (
+              <p className="col-span-2 text-cell text-fg-muted">
+                Draws green in an uptrend and red in a downtrend.
+              </p>
+            ) : (
+              <>
+                <span className="text-cell font-medium text-fg-muted">Color</span>
+                <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Line color">
+                  {INDICATOR_COLORS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      role="radio"
+                      aria-checked={config.color === c}
+                      aria-label={c}
+                      onClick={() => update(config.id, { color: c })}
+                      className={cn(
+                        "size-5 rounded-full ring-offset-2 ring-offset-elevated",
+                        config.color === c && "ring-2 ring-accent",
+                      )}
+                      style={{ background: colors.token(c) }}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         </PopoverContent>
       </Popover>
@@ -95,17 +107,19 @@ export function IndicatorControls({ config, colors }: { config: IndicatorConfig;
 
 function NumberField({
   field,
+  label,
   value,
   onCommit,
 }: {
   field: keyof IndicatorParams;
+  label: string;
   value: number;
   onCommit: (v: number) => void;
 }) {
   const id = `ind-${field}`;
   return (
     <>
-      <Label htmlFor={id}>{PARAM_LABEL[field]}</Label>
+      <Label htmlFor={id}>{label}</Label>
       <Input
         id={id}
         type="number"
