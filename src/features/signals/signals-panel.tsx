@@ -5,6 +5,8 @@ import { useState } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { requestNotificationPermission } from "@/features/alerts/notify";
+import { EtfFlowsCard } from "@/features/etf-flows/etf-flows-card";
+import { useInstrument } from "@/lib/market-data/hooks";
 import type { SymbolKey } from "@/lib/market-data/types";
 import { storageKey, zustandStorage } from "@/lib/persistence/kv";
 import type { BacktestAssessment } from "@/lib/signals/engine";
@@ -46,6 +48,7 @@ export function SignalsPanel({ symbol }: { symbol: SymbolKey }) {
   const intraday = useSignals(symbol, "intraday");
   const swing = useSignals(symbol, "swing");
   const selected = horizon === "intraday" ? intraday : swing;
+  const base = useInstrument(symbol)?.base;
 
   return (
     <div className="space-y-3 pb-3" aria-label="Signals">
@@ -94,6 +97,8 @@ export function SignalsPanel({ symbol }: { symbol: SymbolKey }) {
       ) : (
         <FactorList factors={selected.scorecard.factors} />
       )}
+
+      <EtfFlowsCard base={base} />
 
       <p className="border-t border-line pt-2 text-meta leading-relaxed text-fg-subtle">
         A rule-based reading of public market data, scored on the last closed{" "}

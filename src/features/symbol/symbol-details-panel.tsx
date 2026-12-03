@@ -6,6 +6,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { useChart } from "@/features/chart/chart-store";
 import { useSettings } from "@/features/settings/settings-store";
 import { useShell } from "@/features/shell/shell-context";
+import { EtfFlowsCard } from "@/features/etf-flows/etf-flows-card";
 import { SignalsPanel } from "@/features/signals/signals-panel";
 import { storageKey, zustandStorage } from "@/lib/persistence/kv";
 import { useInstrument, useTicker } from "@/lib/market-data/hooks";
@@ -102,7 +103,13 @@ export function SymbolDetailsPanel() {
           {!detailsCollapsed && <SignalsPanel symbol={key} />}
         </div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3" aria-busy={!ready}>
+        <div
+          role="region"
+          aria-label="Details"
+          tabIndex={0}
+          className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
+          aria-busy={!ready}
+        >
           {instrument?.description && (
             <p className="mb-2 text-cell text-fg-muted">{instrument.description}</p>
           )}
@@ -169,6 +176,7 @@ export function SymbolDetailsPanel() {
               </div>
             )}
           </dl>
+          <EtfFlowsCard base={instrument?.base} className="mt-3" />
         </div>
       )}
     </section>

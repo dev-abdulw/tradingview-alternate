@@ -345,3 +345,12 @@ The goal is sector rotation: when one narrative pumps, laggards in the same sect
 - **Plus:** **US stocks** (top 10 bStocks by 24h volume; tokenized stocks have no free market-cap source) and **Gold** (PAXG, XAUT).
 - **Kept simple by request:** each row shows the same columns as the watchlist; there's no sector average or laggard scoring. Rows chart on click, "+" adds to the active list, and each header can copy the sector into a new watchlist.
 - **Caveats, as Binance tags them:** BTC is under "Proof of work", not "Layer 1", and some tags are loose (e.g. XLM under Layer 2). The stocks group, ranked by volume, includes leveraged ETFs (SOXL, SOXS).
+
+### D58. Spot ETF flows (user request, 2026-12-03)
+
+Daily net flows of US spot crypto ETFs, shown as a small card (latest day, last 5 trading days, past month, plus mirrored bars) in the Signals panel on every device and in the Details tab on desktop and tablet. It appears only for the 16 coins that have US spot ETFs (BTC, ETH, SOL, XRP, …).
+
+- **Source:** the CryptoETF API's free tier (a key, no card). DefiLlama's ETF data is now paid, and Farside and SoSoValue block automated access.
+- **Key stays server-side:** a Route Handler (`/api/etf-flows/[asset]`) adds the key and caches the upstream response for an hour (`use cache`, `cacheLife("hours")`); browsers get a 15-minute cache header. This is the app's first server route; everything else still runs in the browser. Set `CRYPTOETF_API_KEY` in `.env.local` and in the hosting environment.
+- **Weekends are dropped** (the feed reports them as 0), and so is today while it still reads 0, because funds report after the US close. Market holidays stay as flat days.
+- **Display only:** flows are not yet a Signals factor.
