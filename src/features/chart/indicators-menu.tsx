@@ -34,7 +34,7 @@ const GROUPS: IndicatorGroup[] = ["trend", "momentum", "volume", "volatility"];
 /** Add indicators, grouped by what they tell you. Hover an item for a plain-words explanation. */
 export function IndicatorsMenu() {
   const indicators = useChart((s) => s.indicators);
-  const add = useChart((s) => s.addIndicator);
+  const toggle = useChart((s) => s.toggleIndicator);
   const count = (k: string) => indicators.filter((c) => c.kind === k).length;
   return (
     <Menu>
@@ -70,7 +70,9 @@ export function IndicatorsMenu() {
                   }
                 >
                   <MenuItem
-                    onSelect={() => add(k)}
+                    onSelect={() => toggle(k)}
+                    aria-checked={count(k) > 0}
+                    role="menuitemcheckbox"
                     className="h-auto py-1.5"
                     shortcut={m.pane === "own" ? "pane" : undefined}
                     icon={count(k) ? <Check /> : <span className="size-4" />}
@@ -99,8 +101,8 @@ export function IndicatorsMenu() {
           </span>
         </MenuItem>
         <div className="px-2 pt-2 pb-1 text-meta text-fg-subtle">
-          On the chart, tap ⓘ next to an indicator for what it means. Hover a legend row to edit, hide or
-          remove it.
+          Click an indicator again to remove it. Tap ⓘ on the chart for what it means; hover a legend row to
+          edit, hide or remove it.
         </div>
       </MenuContent>
     </Menu>

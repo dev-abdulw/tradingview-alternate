@@ -45,9 +45,20 @@ test("indicators can be added, persist, and reset to the recommended set", async
   await openApp(page);
   for (const name of [/ADX/, /Money flow index/]) {
     await page.getByRole("button", { name: "Indicators" }).click();
-    await page.getByRole("menuitem", { name }).click();
+    await page.getByRole("menuitemcheckbox", { name }).click();
   }
   const legends = page.locator(".group\\/ind");
+  await expect(legends).toHaveCount(6);
+  // Clicking a checked indicator again removes it (no duplicates).
+  await page.getByRole("button", { name: "Indicators" }).click();
+  await expect(page.getByRole("menuitemcheckbox", { name: /Money flow index/ })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await page.getByRole("menuitemcheckbox", { name: /Money flow index/ }).click();
+  await expect(legends).toHaveCount(5);
+  await page.getByRole("button", { name: "Indicators" }).click();
+  await page.getByRole("menuitemcheckbox", { name: /Money flow index/ }).click();
   await expect(legends).toHaveCount(6);
   await expect(legends.filter({ hasText: "ADX" })).toContainText(/trend|choppy/);
   await page.reload();

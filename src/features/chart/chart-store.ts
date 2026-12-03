@@ -58,6 +58,8 @@ type ChartState = {
   setScaleMode: (m: ScaleMode) => void;
   toggleAutoScale: () => void;
   addIndicator: (kind: IndicatorKind) => string;
+  /** Menu behaviour: add the indicator if it isn't on the chart, otherwise remove it (all copies). */
+  toggleIndicator: (kind: IndicatorKind) => void;
   updateIndicator: (id: string, patch: Partial<Omit<IndicatorConfig, "id" | "kind">>) => void;
   removeIndicator: (id: string) => void;
   /** Replace the indicators with the recommended starter set. */
@@ -147,6 +149,11 @@ export const useChart = create<ChartState>()(
             ],
           }));
           return id;
+        },
+        toggleIndicator: (kind) => {
+          if (get().indicators.some((c) => c.kind === kind))
+            set((s) => ({ indicators: s.indicators.filter((c) => c.kind !== kind) }));
+          else get().addIndicator(kind);
         },
         updateIndicator: (id, patch) =>
           set((s) => ({
