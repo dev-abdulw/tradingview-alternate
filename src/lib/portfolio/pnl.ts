@@ -16,6 +16,9 @@
  */
 import { isStable, type Convert, type Trade, type Transfer } from "./types";
 
+/** Unexplained amounts worth less than this are treated as rounding/dust, not missing history. */
+export const DUST_USD = 1;
+
 /** USD price of `asset` at time `t` (ms), or null when unknown. */
 export type PriceAt = (asset: string, t: number) => number | null;
 
@@ -49,7 +52,7 @@ export type Realization = {
 
 export type JournalRow = {
   key: string;
-  kind: "buy" | "sell" | "convert" | "deposit" | "withdrawal";
+  kind: "buy" | "sell" | "convert" | "deposit" | "reward" | "withdrawal";
   time: number;
   /** e.g. "BTC/USDT", "ETH → SOL", "BTC" */
   label: string;
@@ -73,6 +76,8 @@ export type PnlResult = {
     realized: number;
     fees: number;
     depositsUsd: number;
+    /** USD value of coins credited by Binance (airdrops, Launchpool, distributions) when received. */
+    rewardsUsd: number;
     withdrawalsUsd: number;
     /** Events we couldn't value in USD (no price found). */
     unpriced: number;
@@ -85,7 +90,7 @@ type Event =
 const timeOf = (e: Event) => (e.type === "trade" ? e.t.time : e.type === "convert" ? e.c.time : e.x.time);
 
 /** Ties at the same millisecond: deposits first, withdrawals last, so a deposit-then-sell still matches. */
-const orderOf = (e: Event) => (e.type === "transfer" ? (e.x.kind === "deposit" ? 0 : 2) : 1);
+const orderOf = (e: Event) => (e.type === "transfer" ? (e.x.kind === "withdrawal" ? 2 : 0) : 1);
 
 export function computePnl(
   input: { trades: Trade[]; converts: Convert[]; transfers: Transfer[] },
@@ -94,7 +99,7 @@ export function computePnl(
   const positions = new Map<string, Position>();
   const realizations: Realization[] = [];
   const journal: JournalRow[] = [];
-  const totals = { realized: 0, fees: 0, depositsUsd: 0, withdrawalsUsd: 0, unpriced: 0 };
+  const totals = { realized: 0, fees: 0, depositsUsd: 0, rewardsUsd: 0, withdrawalsUsd: 0, unpriced: 0 };
 
   const pos = (asset: string): Position => {
     let p = positions.get(asset);
@@ -129,7 +134,10 @@ export function computePnl(
     if (isStable(asset) || qty <= 0) return null;
     const p = pos(asset);
     const matched = Math.min(qty, Math.max(0, p.qty));
-    const partial = matched < qty - qty * 1e-9;
+    // A shortfall worth under $1 is rounding or exchange dust, not missing history.
+    const unmatched = qty - matched;
+    const unitUsd = priceAt(asset, meta.time) ?? (qty > 0 ? proceeds / qty : 0);
+    const partial = unmatched > qty * 1e-9 && unmatched * unitUsd >= DUST_USD;
     if (partial) p.incomplete = true;
     const avg = p.qty > 0 ? p.cost / p.qty : 0;
     const costBasis = avg * matched;
@@ -343,16 +351,19 @@ export function computePnl(
       const unit = isStable(x.asset) ? 1 : priceAt(x.asset, x.time);
       if (unit === null) totals.unpriced++;
       const ref = `${x.kind}#${x.id}`;
-      if (x.kind === "deposit") {
+      if (x.kind === "deposit" || x.kind === "reward") {
+        // Coins arriving (deposit, or a reward/airdrop) start at their market value then:
+        // later gains or losses on them are trading P&L, the arrival itself isn't.
         const v = unit === null ? null : x.amount * unit;
-        totals.depositsUsd += v ?? 0;
+        if (x.kind === "deposit") totals.depositsUsd += v ?? 0;
+        else totals.rewardsUsd += v ?? 0;
         if (unit === null && !isStable(x.asset)) pos(x.asset).incomplete = true;
         acquire(x.asset, x.amount, v ?? 0);
         journal.push({
           key: ref,
-          kind: "deposit",
+          kind: x.kind,
           time: x.time,
-          label: x.asset,
+          label: x.note ? `${x.asset} · ${x.note}` : x.asset,
           asset: x.asset,
           qty: x.amount,
           price: unit,
@@ -458,7 +469,11 @@ export function holdingsView(
       const value = px === null ? null : b.qty * px;
       const avg = stable ? 1 : p && p.qty > 0 ? p.cost / p.qty : null;
       const explained = stable ? b.qty : (p?.qty ?? 0);
-      const incomplete = !stable && (explained < b.qty * 0.999 || (p?.incomplete ?? false));
+      const unexplainedUsd = Math.max(0, b.qty - explained) * (px ?? 0);
+      const incomplete =
+        !stable &&
+        ((explained < b.qty * 0.999 && (px === null || unexplainedUsd >= DUST_USD)) ||
+          (p?.incomplete ?? false));
       const cost = avg === null ? null : avg * Math.min(b.qty, explained);
       const knownValue = px === null ? null : Math.min(b.qty, explained) * px;
       const unrealized =

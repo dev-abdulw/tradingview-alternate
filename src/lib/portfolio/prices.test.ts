@@ -38,6 +38,17 @@ describe("historical prices", () => {
     expect(priceAtFrom(table)("OLD", T0)).toBeCloseTo(50);
   });
 
+  it("values a coin received just before it was listed at its first trading price", async () => {
+    const listedHour = Math.floor(T0 / H) + 74; // BIO: listed ~3 days after Launchpool rewards
+    const { fetcher } = fakeFetcher({ NEWUSDT: (h) => (h >= listedHour ? 0.78 : NaN) });
+    const filtered: Fetcher = async (url, signal) =>
+      ((await fetcher(url, signal)) as [number, string, string, string, string][]).filter(
+        (r) => r[4] !== "NaN",
+      );
+    const table = await loadPrices([{ asset: "NEW", time: T0 }], {}, { fetcher: filtered });
+    expect(priceAtFrom(table)("NEW", T0)).toBe(0.78);
+  });
+
   it("records unknown prices as null instead of guessing", async () => {
     const { fetcher } = fakeFetcher({});
     const table = await loadPrices([{ asset: "GONE", time: T0 }], {}, { fetcher });

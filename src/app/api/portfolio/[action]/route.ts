@@ -102,6 +102,16 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/portfolio/[a
         const fn = action === "deposits" ? binance.deposits : binance.withdrawals;
         return withWeight(await fn(q.data.start, q.data.end));
       }
+      case "dust": {
+        const q = rangeQuery(100).safeParse(params);
+        if (!q.success) return fail(400, q.error.issues[0]?.message ?? "Invalid range");
+        return withWeight(await binance.dustLog(q.data.start, q.data.end));
+      }
+      case "rewards": {
+        const q = rangeQuery(180).safeParse(params);
+        if (!q.success) return fail(400, q.error.issues[0]?.message ?? "Invalid range");
+        return withWeight(await binance.dividends(q.data.start, q.data.end));
+      }
       default:
         return fail(404, "Unknown action");
     }
@@ -144,6 +154,9 @@ async function demoAction(action: string, params: Record<string, string>) {
       const kind = action === "deposits" ? "deposit" : "withdrawal";
       return json({ data: await demoSource.transfers(kind, q.data.start, q.data.end), weight: NO_WEIGHT });
     }
+    case "dust":
+    case "rewards":
+      return json({ data: [], weight: NO_WEIGHT });
     default:
       return fail(404, "Unknown action");
   }

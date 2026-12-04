@@ -16,6 +16,8 @@ const ALLOWED = new Set([
   "/sapi/v1/convert/tradeFlow",
   "/sapi/v1/capital/deposit/hisrec",
   "/sapi/v1/capital/withdraw/history",
+  "/sapi/v1/asset/dribblet",
+  "/sapi/v1/asset/assetDividend",
 ]);
 
 export class BinanceAccountError extends Error {
@@ -276,6 +278,88 @@ export async function withdrawals(
         amount: w.amount,
         fee: w.transactionFee,
         time: Date.parse(`${w.applyTime.replace(" ", "T")}Z`),
+      })),
+    weight: r.weight,
+  };
+}
+
+/**
+ * "Convert small balances" history (dust log). Each detail is a swap of a small
+ * balance into BNB (or, for newer conversions, USDT), modelled as a Convert.
+ */
+export async function dustLog(start: number, end: number): Promise<{ data: Convert[]; weight: UsedWeight }> {
+  const r = await signedGet(
+    "/sapi/v1/asset/dribblet",
+    { startTime: start, endTime: end },
+    z.looseObject({
+      userAssetDribblets: z
+        .array(
+          z.looseObject({
+            userAssetDribbletDetails: z.array(
+              z.looseObject({
+                transId: z.union([z.number(), z.string()]).transform(String),
+                fromAsset: z.string(),
+                amount: num,
+                transferedAmount: num,
+                operateTime: z.number(),
+                // Newer conversions can target USDT; older records have no field (always BNB).
+                targetAsset: z.string().optional(),
+              }),
+            ),
+          }),
+        )
+        .default([]),
+    }),
+  );
+  return {
+    data: r.data.userAssetDribblets.flatMap((d) =>
+      d.userAssetDribbletDetails.map((x) => ({
+        orderId: `dust-${x.transId}-${x.fromAsset}`,
+        fromAsset: x.fromAsset,
+        fromAmount: x.amount,
+        toAsset: x.targetAsset || "BNB",
+        toAmount: x.transferedAmount,
+        time: x.operateTime,
+      })),
+    ),
+    weight: r.weight,
+  };
+}
+
+/** Coins credited by Binance: airdrops, distributions, Earn/Launchpool rewards… (≤ 180-day windows). */
+export async function dividends(
+  start: number,
+  end: number,
+): Promise<{ data: Transfer[]; weight: UsedWeight }> {
+  const r = await signedGet(
+    "/sapi/v1/asset/assetDividend",
+    { startTime: start, endTime: end, limit: 500 },
+    z.looseObject({
+      rows: z
+        .array(
+          z.looseObject({
+            id: z.union([z.number(), z.string()]).transform(String),
+            tranId: z.union([z.number(), z.string()]).optional(),
+            asset: z.string(),
+            amount: num,
+            divTime: z.number(),
+            enInfo: z.string().optional(),
+          }),
+        )
+        .default([]),
+    }),
+  );
+  return {
+    data: r.data.rows
+      .filter((x) => x.amount > 0)
+      .map((x) => ({
+        id: `div-${x.id}`,
+        kind: "reward" as const,
+        asset: x.asset,
+        amount: x.amount,
+        fee: 0,
+        time: x.divTime,
+        ...(x.enInfo ? { note: x.enInfo } : {}),
       })),
     weight: r.weight,
   };

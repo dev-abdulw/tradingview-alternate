@@ -33,12 +33,15 @@ export type Convert = z.infer<typeof convertSchema>;
 
 export const transferSchema = z.object({
   id: z.string(),
-  kind: z.enum(["deposit", "withdrawal"]),
+  /** reward = coins credited by Binance (airdrops, distributions, Earn rewards). */
+  kind: z.enum(["deposit", "withdrawal", "reward"]),
   asset: z.string(),
   amount: z.number(),
   /** Network fee paid on a withdrawal (in `asset`), 0 for deposits. */
   fee: z.number(),
   time: z.number(),
+  /** What it was, for rewards (e.g. "BNB Vault Rewards"). */
+  note: z.string().optional(),
 });
 export type Transfer = z.infer<typeof transferSchema>;
 

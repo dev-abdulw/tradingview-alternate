@@ -10,7 +10,7 @@ import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 import { Select } from "@/ui/select";
 import { Tooltip } from "@/ui/tooltip";
-import { compactQty, dateTime, qty, signedPct, signedUsd, tone, usd } from "./format";
+import { compactQty, dateTime, qty, signedPct, signedUsd, tone, usd, usdPrice } from "./format";
 import type { PortfolioView } from "./use-portfolio-view";
 
 const th = "meta-label px-2 py-2 text-left font-medium whitespace-nowrap sm:px-3";
@@ -73,8 +73,10 @@ export function HoldingsTable({ holdings }: { holdings: Holding[] }) {
                 </span>
               </td>
               <td className={cn(td, num, "hidden sm:table-cell")}>{qty(h.qty, locale)}</td>
-              <td className={cn(td, num, "hidden text-fg-muted sm:table-cell")}>{usd(h.avgCost, locale)}</td>
-              <td className={cn(td, num, "hidden sm:table-cell")}>{usd(h.price, locale)}</td>
+              <td className={cn(td, num, "hidden text-fg-muted sm:table-cell")}>
+                {usdPrice(h.avgCost, locale)}
+              </td>
+              <td className={cn(td, num, "hidden sm:table-cell")}>{usdPrice(h.price, locale)}</td>
               <td className={cn(td, num, "font-medium")}>{usd(h.value, locale)}</td>
               <td className={cn(td, num, tone(h.unrealized))}>
                 {signedUsd(h.unrealized, locale)}
@@ -149,6 +151,7 @@ const KIND_LABEL: Record<JournalRow["kind"], string> = {
   sell: "Sell",
   convert: "Convert",
   deposit: "Deposit",
+  reward: "Reward",
   withdrawal: "Withdraw",
 };
 const PAGE = 50;

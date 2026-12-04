@@ -45,13 +45,16 @@ async function hourlyCloses(
 }
 
 /** Nearest close at or before the hour, looking back up to `maxBack` hours (gaps, listing start). */
+/** Launchpool/airdrop coins can arrive days before trading starts: look this far ahead for a first price. */
+const MAX_AHEAD = 7 * 24;
+
 function lookup(closes: Map<number, number>, hour: number, maxBack = 48): number | null {
   for (let h = hour; h >= hour - maxBack; h--) {
     const v = closes.get(h);
     if (v !== undefined) return v;
   }
   // Just listed: take the first close after.
-  for (let h = hour + 1; h <= hour + maxBack; h++) {
+  for (let h = hour + 1; h <= hour + MAX_AHEAD; h++) {
     const v = closes.get(h);
     if (v !== undefined) return v;
   }
@@ -92,7 +95,9 @@ export async function loadPrices(
     const fetchRange = async (symbol: string) => {
       const m = new Map<number, number>();
       for (const [a, b] of windows) {
-        const part = await hourlyCloses(symbol, a - 48, b + 1, fetcher, opts.signal);
+        // 48h back and up to 7 days ahead of the needed hours: gaps look back, a coin received just before it
+        // started trading (e.g. a Launchpool reward) looks forward to its first price.
+        const part = await hourlyCloses(symbol, a - 48, b + MAX_AHEAD, fetcher, opts.signal);
         for (const [k, v] of part) m.set(k, v);
       }
       return m;

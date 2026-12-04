@@ -109,6 +109,23 @@ describe("portfolio sync", () => {
     expect(next.calls.filter((c) => c === "converts")).toHaveLength(1);
   });
 
+  it("reads small-balance conversions and rewards, and older caches without them catch up", async () => {
+    const { api, calls } = fakeApi();
+    const s = await runSync(emptyState(NOW - 200 * DAY), {
+      symbols,
+      mode: "quick",
+      api,
+      sleep: noSleep,
+      now: () => NOW,
+    });
+    expect(calls.filter((c) => c === "dust")).toHaveLength(3); // 200 days / 99
+    expect(calls.filter((c) => c === "rewards")).toHaveLength(2); // 200 / 179
+    const old = { ...s, dustTo: undefined, rewardsTo: undefined };
+    const again = fakeApi();
+    await runSync(old, { symbols, mode: "quick", api: again.api, sleep: noSleep, now: () => NOW + DAY });
+    expect(again.calls.filter((c) => c === "dust")).toHaveLength(3); // from historyStart again
+  });
+
   it("waits and retries when Binance rate-limits", async () => {
     const waits: number[] = [];
     const { api } = fakeApi({ failOnce429: true });

@@ -35,6 +35,9 @@ export type SyncState = {
   convertsTo: number;
   depositsTo: number;
   withdrawalsTo: number;
+  /** Optional: caches from before dust/rewards were synced don't have them (start from historyStart). */
+  dustTo?: number;
+  rewardsTo?: number;
   balances: Balance[];
   syncedAt: number | null;
   prices: PriceTable;
@@ -51,6 +54,8 @@ export const emptyState = (historyStart: number): SyncState => ({
   convertsTo: historyStart,
   depositsTo: historyStart,
   withdrawalsTo: historyStart,
+  dustTo: historyStart,
+  rewardsTo: historyStart,
   balances: [],
   syncedAt: null,
   prices: {},
@@ -211,6 +216,18 @@ export async function runSync(initial: SyncState, opts: SyncOptions): Promise<Sy
     s.transfers = dedupe([...s.transfers, ...list], (x) => `${x.kind}:${x.id}`);
   });
   s.withdrawalsTo = now;
+  // "Convert small balances to BNB/USDT" and coins credited by Binance (Launchpool,
+  // airdrops, distributions): without them, BNB spent on fees often looks unexplained.
+  await windows(s.dustTo ?? s.historyStart, 99, "Small-balance conversions", async (start, end) => {
+    const list = await call<Convert[]>("dust", { start, end });
+    s.converts = dedupe([...s.converts, ...list], (c) => c.orderId);
+  });
+  s.dustTo = now;
+  await windows(s.rewardsTo ?? s.historyStart, 179, "Rewards & airdrops", async (start, end) => {
+    const list = await call<Transfer[]>("rewards", { start, end });
+    s.transfers = dedupe([...s.transfers, ...list], (x) => `${x.kind}:${x.id}`);
+  });
+  s.rewardsTo = now;
   await opts.checkpoint?.(s);
 
   // 3) Trades per symbol (incremental by trade id).

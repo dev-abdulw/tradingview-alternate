@@ -178,6 +178,8 @@ export const usePortfolio = create<State>()((set, get) => ({
           convertsTo: historyStart,
           depositsTo: historyStart,
           withdrawalsTo: historyStart,
+          dustTo: historyStart,
+          rewardsTo: historyStart,
         }
       : emptyState(historyStart);
     await portfolioCache().set(cacheKey(status.demo), next);

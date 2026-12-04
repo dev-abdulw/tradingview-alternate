@@ -157,6 +157,34 @@ describe("average-cost P&L", () => {
     expect(r.totals.depositsUsd).toBeCloseTo(2000);
   });
 
+  it("rewards and dust conversions fill the gap that BNB fees leave", () => {
+    // 0.01 BNB bought, 0.012 BNB spent on fees elsewhere → short by 0.002 unless the dust/reward is counted.
+    const trades = [
+      trade({ base: "BNB", quote: "USDT", isBuyer: true, qty: 0.01, price: 500, time: 1 }),
+      trade({
+        base: "SOL",
+        quote: "USDT",
+        isBuyer: true,
+        qty: 1,
+        price: 100,
+        time: 4,
+        commission: 0.012,
+        commissionAsset: "BNB",
+      }),
+    ];
+    const converts: Convert[] = [
+      { orderId: "dust-1-XRP", fromAsset: "XRP", fromAmount: 0.5, toAsset: "BNB", toAmount: 0.0015, time: 2 },
+    ];
+    const transfers: Transfer[] = [
+      { id: "div-1", kind: "reward", asset: "BNB", amount: 0.001, fee: 0, time: 3, note: "Launchpool" },
+    ];
+    const r = computePnl({ trades, converts, transfers }, prices({ BNB: [[0, 500]], XRP: [[0, 1.5]] }));
+    expect(r.positions.get("BNB")!.incomplete).toBe(false);
+    expect(r.positions.get("BNB")!.qty).toBeCloseTo(0.0005);
+    expect(r.totals.rewardsUsd).toBeCloseTo(0.5);
+    expect(r.journal.find((j) => j.kind === "reward")!.label).toBe("BNB · Launchpool");
+  });
+
   it("flags missing history instead of guessing", () => {
     const r = computePnl(
       {
@@ -172,6 +200,21 @@ describe("average-cost P&L", () => {
     expect(r.totals.realized).toBeCloseTo(100);
     expect(r.positions.get("XRP")!.incomplete).toBe(true);
     expect(r.journal[0]!.partial).toBe(true);
+  });
+
+  it("treats shortfalls worth under $1 as rounding, not missing history", () => {
+    const r = computePnl(
+      {
+        ...empty,
+        trades: [
+          trade({ base: "BNB", quote: "USDT", isBuyer: true, qty: 0.1, price: 600, time: 1 }),
+          trade({ base: "BNB", quote: "USDT", isBuyer: false, qty: 0.1001, price: 600, time: 2 }), // 0.0001 BNB ≈ $0.06 short
+        ],
+      },
+      prices({ BNB: [[0, 600]] }),
+    );
+    expect(r.positions.get("BNB")!.incomplete).toBe(false);
+    expect(r.journal[0]!.partial).toBe(false);
   });
 
   it("counts events it can't price and marks the coin incomplete", () => {

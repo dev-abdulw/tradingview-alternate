@@ -477,3 +477,14 @@ A pair the server rejects is skipped, not fatal. (Binance lists coins with non-L
 - **Stale P&L after pricing:** the price table was filled in place, so the view kept its pre-price result and showed inflated profit. Fixed with new objects after pricing.
 - **Wrong label on BNB-fee trades:** the fee leg was recorded first, so the trade was labelled "BNB" in best/worst. Fixed by folding the fee leg into the sale.
 - **First sync took 91s:** fixed sleeps between calls. Adaptive pacing brought it to about 4s on the demo.
+
+**Update after connecting the real account:**
+
+- **Dust conversions and rewards are now read:**
+  - `/sapi/v1/asset/dribblet` ("Convert small balances"; newer records carry `targetAsset`, which can be **USDT**, not just BNB) is modelled as Converts.
+  - `/sapi/v1/asset/assetDividend` (Launchpool, airdrops, distributions) is modelled as rewards: added at market value on arrival, not counted as trading profit.
+  - Without these, BNB spent on fees looked unexplained.
+- **Prices for coins received before listing:** the price lookup looks up to **7 days ahead**. BIO Launchpool rewards arrived 74h before BIO traded, and are now valued at its first trading price.
+- **Rounding tolerance:** unexplained amounts worth **under $1** count as rounding or exchange dust, not missing history. The real account had a ~0.0001 BNB (≈$0.07) shortfall and 0.23 PEPE (≈$0.000001) that had kept coins flagged.
+- **Display:** money under a cent shows as "<$0.01"; prices keep their significant digits.
+- **Result on the real account:** 322 trades across 20 pairs, 50 conversions, rewards, a deposit and a withdrawal. Everything is priced, nothing is flagged, and the first sync takes about 100s.

@@ -282,7 +282,8 @@ function Dashboard() {
             <p className="rounded-[8px] border border-line bg-warning-muted px-3 py-2 text-cell text-warning">
               Some history is missing for {view.incompleteAssets.slice(0, 8).join(", ")}
               {view.incompleteAssets.length > 8 ? ` +${view.incompleteAssets.length - 8}` : ""}: their P&L
-              covers only what’s known. A longer history or a deep scan (⋯ menu) usually fills the gaps.
+              covers only what’s known. Usually that’s coins received before the synced range (choose a longer
+              history in ⋯) or a pair a deep scan would find.
             </p>
           )}
           <Card>

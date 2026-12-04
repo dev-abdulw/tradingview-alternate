@@ -9,8 +9,24 @@ const nf = (locale: string, o: Intl.NumberFormatOptions) => {
 
 const minus = (s: string) => s.replace("-", "−");
 
-/** $1,234.56 · −$12.30 · $0.0042 (small values keep significant digits). */
+/** Money amounts: $1,234.56 · −$12.30 · $0.42 · <$0.01 (dust isn't shown as $0.00000001). */
 export function usd(v: number | null | undefined, locale = "en-US"): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return "—";
+  const abs = Math.abs(v);
+  // Under a cent: "<$0.01" either way (the color still says gain or loss).
+  if (abs > 0 && abs < 0.01) return `<${nf(locale, { style: "currency", currency: "USD" }).format(0.01)}`;
+  return minus(
+    nf(locale, {
+      style: "currency",
+      currency: "USD",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(v),
+  );
+}
+
+/** Prices keep their significant digits: $51,161.61 · $0.00000322. */
+export function usdPrice(v: number | null | undefined, locale = "en-US"): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
   const abs = Math.abs(v);
   const digits =
@@ -22,7 +38,7 @@ export function usd(v: number | null | undefined, locale = "en-US"): string {
 
 /** +$12.30 / −$12.30 */
 export const signedUsd = (v: number | null | undefined, locale = "en-US") =>
-  v === null || v === undefined ? "—" : v > 0 ? `+${usd(v, locale)}` : usd(v, locale);
+  v === null || v === undefined ? "—" : v >= 0.01 ? `+${usd(v, locale)}` : usd(v, locale);
 
 /** Compact for tiles: $12.3K */
 export function usdCompact(v: number | null | undefined, locale = "en-US"): string {
