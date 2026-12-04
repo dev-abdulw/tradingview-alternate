@@ -2,7 +2,7 @@
 
 Markets is a Next.js app. Pages prerender to static HTML. Market data is fetched **from the user's browser**, straight from public endpoints: Binance spot and futures, CoinGecko market caps, and the alternative.me Fear & Greed index. There's no database.
 
-The one exception is **spot ETF flows**. That provider needs an API key, so a small server route (`/api/etf-flows/[asset]`) calls it with the key and caches the result for an hour. The key is read from the environment at runtime and never reaches the browser. It isn't in the repo either: `.env*` files are git-ignored, so **each environment needs the key set separately** (`.env.local` on your machine, the host's environment settings in production).
+There are two exceptions. **Spot ETF flows**: that provider needs an API key, so a small server route (`/api/etf-flows/[asset]`) calls it with the key and caches the result for an hour. The key is read from the environment at runtime and never reaches the browser. It isn't in the repo either: `.env*` files are git-ignored, so **each environment needs the key set separately** (`.env.local` on your machine, the host's environment settings in production). **The trading dashboard** (`/portfolio`): it reads your Binance account on the server with a read-only key (see the section below).
 
 ## Vercel (recommended)
 
@@ -18,13 +18,17 @@ The one exception is **spot ETF flows**. That provider needs an API key, so a sm
    | `NEXT_PUBLIC_SITE_URL` | `https://your-domain.com`                                       | Absolute URLs for Open Graph images, the sitemap and robots.txt                          |
    | `CRYPTOETF_API_KEY`    | your key from [cryptoetf.today](https://cryptoetf.today/en/api) | Spot ETF flows. Server-only (no `NEXT_PUBLIC_` prefix), so it never ships to the browser |
 
+   | `DASHBOARD_PASSWORD` | a long passphrase | Unlocks the trading dashboard (`/portfolio`). Required for it to work at all |
+   | `BINANCE_API_KEY` | read-only Binance API key | Your spot trades, Converts, deposits and withdrawals, read on the server |
+   | `BINANCE_API_SECRET` | its secret | Signs those requests. Never sent to the browser |
+
    Without `CRYPTOETF_API_KEY`, the rest of the app works normally; the ETF card shows "ETF flows are not configured". After adding or changing a variable, redeploy.
 
 4. Deploy. Every push to `main` deploys to production, and every PR gets a preview URL.
 
 ### Region note
 
-Binance blocks some regions, including US cloud regions such as Vercel's default `iad1`. That **doesn't affect Markets**: every Binance request comes from the user's browser in the user's region. The only server-side request goes to the ETF flows provider, which works from any region. Nothing needs to change in Vercel's region settings.
+Binance blocks some regions, including US cloud regions such as Vercel's default `iad1`. Market data isn't affected: those requests come from the user's browser in the user's region. The **trading dashboard's** account requests come from the server, though, so `vercel.json` pins functions to **Frankfurt (`fra1`)**. Keep a non-US region if you change it.
 
 ## Any static host (Netlify, Cloudflare Pages, Nginx, S3)
 
@@ -66,3 +70,20 @@ Futures hosts are used read-only for Signals (positioning, funding) and Sectors 
 ## Accounts later (Supabase)
 
 Accounts are intentionally not enabled yet. Watchlists, drawings, alerts and settings live in the browser (with export/import under Settings → Your data). The persistence layer is already behind interfaces (`WatchlistRepository`, `CollectionRepository`, `KeyValueStore`), so adding Supabase means implementing those three and adding two env vars (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`). The UI doesn't change.
+
+## Trading dashboard (`/portfolio`)
+
+The dashboard reads your own Binance account through a **read-only** API key on the server.
+
+- **Create the key:** Binance → Account → API Management → Create API (system generated). Tick **only "Enable Reading"**.
+  - The server checks the key's permissions (`/sapi/v1/account/apiRestrictions`) and refuses any key that can trade, withdraw or transfer.
+  - IP restriction is optional. Serverless hosts don't have fixed IPs, and a read-only key can't move funds.
+- **Set the variables:** `DASHBOARD_PASSWORD`, `BINANCE_API_KEY`, `BINANCE_API_SECRET` (in `.env.local` locally, and in Project Settings → Environment Variables on Vercel). Then redeploy.
+- **Region:** Binance refuses requests from US data centers (HTTP 451). `vercel.json` pins the project's functions to **Frankfurt (`fra1`)**; any non-US region works. Running locally is unaffected.
+- **Security:**
+  - The password check is constant-time, and logins are limited to 5 wrong attempts per 15 minutes per client.
+  - The session is an HttpOnly, `SameSite=Strict` cookie scoped to `/api/portfolio`. It's HMAC-signed with a key derived from the password, so changing the password signs everyone out.
+  - The page is `noindex`.
+  - The server only calls an allowlist of read endpoints; there's no generic proxy.
+  - Account history is cached in the browser's IndexedDB, and signing out clears it.
+- **Demo:** `PORTFOLIO_DEMO=1` (with any `DASHBOARD_PASSWORD`) serves a built-in demo account priced at real historical closes. The e2e tests use it.

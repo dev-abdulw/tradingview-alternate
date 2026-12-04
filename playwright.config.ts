@@ -30,6 +30,8 @@ export default defineConfig({
     command: `pnpm build && pnpm start -p ${PORT}`,
     port: PORT,
     reuseExistingServer: !process.env.CI,
+    // Portfolio tests use the built-in demo account (no Binance key needed).
+    env: { PORTFOLIO_DEMO: "1", DASHBOARD_PASSWORD: "e2e-portfolio-pass" },
     timeout: 240_000,
   },
 });

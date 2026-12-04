@@ -1,6 +1,7 @@
 "use client";
 
-import { Bell, ChartCandlestick, ChevronLeft, List, Search, Settings2 } from "lucide-react";
+import { Bell, ChartCandlestick, ChevronLeft, List, Search, Settings2, Wallet } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { AlertsList } from "@/features/alerts/alert-dialog";
 import { useAlerts } from "@/features/alerts/alerts-store";
@@ -80,6 +81,15 @@ function MobileHeader({ tab, onBack }: { tab: MobileTab; onBack: () => void }) {
       )}
       <div className="flex-1" />
       <ConnectionIndicator status={status} showLabel={false} />
+      {tab !== "chart" && (
+        <Link
+          href="/portfolio"
+          aria-label="Portfolio"
+          className="inline-flex size-10 items-center justify-center rounded-control text-fg-muted hover:bg-hover hover:text-fg [&_svg]:size-5"
+        >
+          <Wallet />
+        </Link>
+      )}
       <IconButton
         label="Search symbols"
         icon={<Search />}

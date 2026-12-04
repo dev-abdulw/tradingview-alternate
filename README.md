@@ -49,6 +49,7 @@ Requires **Node ≥ 22.12** and **pnpm 11**. No API keys: market data comes from
   - Live tick flashes; virtualized (200 rows scroll at 60 fps).
   - Undo for every delete.
 - **Sectors:** Binance's sector tags (Layer 1, DeFi, AI, Meme, …), top 10 coins each by market cap (CoinGecko) with live daily change, plus US stocks and gold; copy any sector into a watchlist.
+- **Trading dashboard (`/portfolio`):** your Binance spot P&L (average cost): realized and unrealized, win rate, P&L over time, holdings, per-coin breakdown and a trade journal with CSV export. Includes Converts, deposits and withdrawals. Read-only key on the server, password-locked; see [deployment](docs/deployment.md#trading-dashboard-portfolio).
 - **Drawing tools (TradingView-style):** trend line, ray, horizontal line/ray, vertical line, rectangle, Fibonacci, and long/short positions with R:R. Click-click or press-drag, a floating options bar (color, width, style, copy, delete), and full touch support on phones.
 - **Indicators explained:** SMA, EMA, Bollinger, VWAP, Supertrend, RSI, MACD, Stoch RSI, ADX, ATR, OBV and MFI. Each has an ⓘ (what it does, how to read it) and a live plain-English reading on the chart ("Overbought", "Strong uptrend", "2.3× avg · heavy buying").
 - **Volume in plain terms:** how busy trading is versus the 20-day average, whether buyers or sellers led, the current period's pace and recent bars, by day, week or month — for every symbol.

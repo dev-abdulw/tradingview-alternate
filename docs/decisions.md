@@ -438,3 +438,42 @@ A "Volume" card that works for every symbol, in the same style as the ETF flows 
   - Off: removes those four and leaves anything else.
 - **Indicator items toggle the same way:** click a checked item to remove it.
 - **Persisted chart state v4:** the set that v3 added automatically is removed again, but only if it's untouched (same kinds, order, colors and default params). Customised setups are kept.
+
+### D63. Trading dashboard from the Binance account (user request, 2026-12-04)
+
+**Choices (user):**
+
+- Usable online, behind a password.
+- Average-cost P&L (Binance's method).
+- Include spot trades, Converts, and deposits and withdrawals.
+- Show the summary, holdings, a per-coin breakdown and a trade journal.
+
+**Architecture:**
+
+- **The browser can't call signed Binance endpoints itself:** Binance's CORS preflight doesn't allow the `X-MBX-APIKEY` header. So the server signs every request (HMAC-SHA256) with a **read-only** key, using an endpoint allowlist, and refuses keys with trade, withdraw or transfer permissions.
+- **Sync runs from the browser** as many small server calls, so it works with serverless time limits. It's incremental (trade `fromId` cursors; windowed histories re-check the last 7 days) and cached in IndexedDB on the device.
+- **Pacing** follows the weights Binance reports (IP limit 6000/min, account weight for Convert and withdrawal history) and honours Retry-After on 429.
+
+**Finding trades:** Binance has no "all my trades" endpoint; trades must be fetched per symbol. A sync checks:
+
+- every pair of coins you hold or moved (balances, Converts, deposits, withdrawals, earlier trades);
+- the ~120 most-traded USD pairs, each at most once a day (catches coins bought and fully sold);
+- optionally a **deep scan** of every pair against the common quotes. It's resumable and runs once.
+
+A pair the server rejects is skipped, not fatal. (Binance lists coins with non-Latin names, so symbol validation accepts letters of any script.)
+
+**P&L engine** (`lib/portfolio/pnl.ts`, pure and unit-tested with worked examples):
+
+- **Every event is "give X, get Y, fee in F"**, valued in USD at the time from public hourly closes (ASSETUSDT → ASSETBUSD → ASSETBTC × BTCUSDT).
+- **Stablecoins are cash at $1.** Fees paid in them still count: a USDT fee on a sell reduces the proceeds.
+- **BNB fees sell that BNB at market** and reduce the trade's result.
+- **Deposits add coins at their market value**, so they aren't profit. Withdrawals remove coins at cost, and the network fee is a realized loss.
+- **Missing history is flagged** (⚠ per coin plus a banner), never guessed.
+
+**Known assumption:** a withdrawal's `amount` excludes its `transactionFee` (both leave the account).
+
+**Bugs caught in testing:**
+
+- **Stale P&L after pricing:** the price table was filled in place, so the view kept its pre-price result and showed inflated profit. Fixed with new objects after pricing.
+- **Wrong label on BNB-fee trades:** the fee leg was recorded first, so the trade was labelled "BNB" in best/worst. Fixed by folding the fee leg into the sale.
+- **First sync took 91s:** fixed sleeps between calls. Adaptive pacing brought it to about 4s on the demo.

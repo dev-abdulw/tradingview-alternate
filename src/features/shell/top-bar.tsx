@@ -8,6 +8,7 @@ import {
   Search,
   Settings2,
   Keyboard,
+  Wallet,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -73,6 +74,12 @@ export function TopBar() {
 
       <div className="flex-1" />
 
+      <Button asChild variant="ghost" size="sm">
+        <Link href="/portfolio" aria-label="Portfolio">
+          <Wallet />
+          <span className="hidden xl:inline">Portfolio</span>
+        </Link>
+      </Button>
       <SearchTrigger />
       <ConnectionIndicator status={connection} />
       <SidebarToggle />
