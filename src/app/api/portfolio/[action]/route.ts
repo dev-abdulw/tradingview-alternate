@@ -112,6 +112,14 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/portfolio/[a
         if (!q.success) return fail(400, q.error.issues[0]?.message ?? "Invalid range");
         return withWeight(await binance.dividends(q.data.start, q.data.end));
       }
+      case "p2p": {
+        const q = rangeQuery(31).safeParse(params);
+        const side = params.side === "SELL" ? "SELL" : params.side === "BUY" ? "BUY" : null;
+        if (!q.success || !side) return fail(400, "Invalid P2P query");
+        return withWeight(await binance.p2pOrders(side, q.data.start, q.data.end));
+      }
+      case "funding":
+        return withWeight(await binance.fundingBalances());
       default:
         return fail(404, "Unknown action");
     }
@@ -156,6 +164,8 @@ async function demoAction(action: string, params: Record<string, string>) {
     }
     case "dust":
     case "rewards":
+    case "p2p":
+    case "funding":
       return json({ data: [], weight: NO_WEIGHT });
     default:
       return fail(404, "Unknown action");

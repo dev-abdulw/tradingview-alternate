@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   candidateSymbols,
+  DATA_VERSION,
   deepScanSymbols,
   emptyState,
   PortfolioApiError,
@@ -74,6 +75,7 @@ describe("portfolio sync", () => {
     });
     expect(s1.trades).toHaveLength(1500);
     expect(s1.cursors.BTCUSDT).toBe(1500);
+    expect(s1.dataVersion).toBe(DATA_VERSION); // marks which kinds of history the cache holds
     // BTC held → BTCUSDT and ETHBTC (quote BTC is a common quote… and BTC is touched); PEPE never touched.
     expect(calls.filter((c) => c.startsWith("trades:BTCUSDT"))).toEqual([
       "trades:BTCUSDT:0",

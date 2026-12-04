@@ -32,6 +32,9 @@ import {
 import { Skeleton } from "@/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
 import { ago, signedPct, signedUsd, tone, usd, usdCompact } from "./format";
+import { BreakevenCard } from "./breakeven-card";
+import { InvestmentCard } from "./investment-card";
+import { DATA_VERSION } from "@/lib/portfolio/sync";
 import { PnlChart } from "./pnl-chart";
 import { usePortfolio } from "./portfolio-store";
 import { CoinsTable, HoldingsTable, Journal } from "./portfolio-tables";
@@ -249,7 +252,12 @@ function Dashboard() {
   const data = usePortfolio((s) => s.data);
   const error = usePortfolio((s) => s.error);
   const syncing = usePortfolio((s) => s.syncing);
-  const view = usePortfolioView(data);
+  const [showSmall, setShowSmall] = useState(false);
+  // Only complete syncs are shown (a first sync in progress has no priced result yet).
+  const view = usePortfolioView(data?.syncedAt ? data : null, showSmall);
+  // A cache from before P2P was synced can't say how much you put in: wait for the catch-up sync.
+  const investmentReady = (data?.dataVersion ?? 1) >= DATA_VERSION;
+  const progress = usePortfolio((s) => s.progress);
 
   return (
     <div className="space-y-4">
@@ -263,11 +271,32 @@ function Dashboard() {
       )}
       {!view ? (
         <div className="space-y-3" aria-busy="true">
-          <p className="text-cell text-fg-muted">
-            {syncing
-              ? "Reading your Binance history for the first time. This can take a minute or two."
-              : "No data yet."}
-          </p>
+          <div className="rounded-[10px] border border-line bg-panel p-4" role="status">
+            <p className="text-cell font-medium text-fg">
+              {syncing ? "Reading your Binance history for the first time" : "No data yet."}
+            </p>
+            {syncing && (
+              <>
+                <p className="mt-1 text-cell text-fg-muted">
+                  This takes a minute or two. Results appear when everything is priced, so nothing
+                  half-finished is shown.
+                </p>
+                <div className="mt-3 flex items-center gap-3">
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-hover">
+                    <div
+                      className="h-full rounded-full bg-accent transition-[width] duration-[var(--motion-base)]"
+                      style={{
+                        width: `${progress && progress.total > 0 ? Math.max(4, (progress.done / progress.total) * 100) : 4}%`,
+                      }}
+                    />
+                  </div>
+                  <span className="text-meta whitespace-nowrap text-fg-subtle">
+                    {progress?.phase ?? "Starting"}
+                  </span>
+                </div>
+              </>
+            )}
+          </div>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {Array.from({ length: 4 }, (_, i) => (
               <Skeleton key={i} className="h-20" />
@@ -277,7 +306,9 @@ function Dashboard() {
         </div>
       ) : (
         <>
+          {view.invested && investmentReady && <InvestmentCard inv={view.invested} />}
           <Summary view={view} />
+          {view.breakeven && <BreakevenCard b={view.breakeven} />}
           {view.incompleteAssets.length > 0 && (
             <p className="rounded-[8px] border border-line bg-warning-muted px-3 py-2 text-cell text-warning">
               Some history is missing for {view.incompleteAssets.slice(0, 8).join(", ")}
@@ -307,6 +338,18 @@ function Dashboard() {
               </TabsList>
               <TabsContent value="holdings">
                 <HoldingsTable holdings={view.holdings} />
+                {view.smallCount > 0 && (
+                  <button
+                    type="button"
+                    className="w-full border-t border-line px-3 py-2 text-left text-meta text-fg-subtle hover:bg-hover hover:text-fg"
+                    aria-pressed={showSmall}
+                    onClick={() => setShowSmall((v) => !v)}
+                  >
+                    {showSmall
+                      ? "Hide balances under $1"
+                      : `${view.smallCount} balance${view.smallCount === 1 ? "" : "s"} under $1 hidden · show`}
+                  </button>
+                )}
               </TabsContent>
               <TabsContent value="coins">
                 <CoinsTable coins={view.coins} />

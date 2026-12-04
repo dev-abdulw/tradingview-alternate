@@ -36,7 +36,7 @@ test("portfolio is locked, unlocks with the password, syncs and shows P&L", asyn
   // Holdings, per-coin and journal views.
   await expect(page.getByRole("table", { name: /Current holdings/ })).toContainText("BTC");
   await page.getByRole("tab", { name: "By coin" }).click();
-  await expect(page.getByRole("table", { name: /per coin/ })).toContainText("DOGE"); // bought and fully sold
+  await expect(page.getByRole("table", { name: "Profit and loss per coin" })).toContainText("DOGE"); // bought and fully sold
   await page.getByRole("tab", { name: "Journal" }).click();
   const journal = page.getByRole("table", { name: "Trade journal" });
   await expect(journal.locator("tbody tr")).not.toHaveCount(0);

@@ -45,6 +45,19 @@ export const transferSchema = z.object({
 });
 export type Transfer = z.infer<typeof transferSchema>;
 
+/** A completed P2P order: money in (buy crypto with local currency) or out (sell for it). */
+export const p2pOrderSchema = z.object({
+  id: z.string(),
+  side: z.enum(["buy", "sell"]),
+  asset: z.string(),
+  amount: z.number(),
+  /** Local currency code, e.g. "PKR", and the amount paid / received in it. */
+  fiat: z.string(),
+  fiatAmount: z.number(),
+  time: z.number(),
+});
+export type P2POrder = z.infer<typeof p2pOrderSchema>;
+
 export const balanceSchema = z.object({ asset: z.string(), free: z.number(), locked: z.number() });
 export type Balance = z.infer<typeof balanceSchema>;
 

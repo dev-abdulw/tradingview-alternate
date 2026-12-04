@@ -152,6 +152,8 @@ const KIND_LABEL: Record<JournalRow["kind"], string> = {
   convert: "Convert",
   deposit: "Deposit",
   reward: "Reward",
+  "p2p-buy": "P2P buy",
+  "p2p-sell": "P2P sell",
   withdrawal: "Withdraw",
 };
 const PAGE = 50;

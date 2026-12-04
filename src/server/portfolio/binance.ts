@@ -1,7 +1,15 @@
 import "server-only";
 import { createHmac } from "node:crypto";
 import { z } from "zod";
-import type { Balance, Convert, KeyStatus, Trade, Transfer, UsedWeight } from "@/lib/portfolio/types";
+import type {
+  Balance,
+  Convert,
+  KeyStatus,
+  P2POrder,
+  Trade,
+  Transfer,
+  UsedWeight,
+} from "@/lib/portfolio/types";
 import { portfolioConfig } from "./config";
 
 /**
@@ -18,7 +26,11 @@ const ALLOWED = new Set([
   "/sapi/v1/capital/withdraw/history",
   "/sapi/v1/asset/dribblet",
   "/sapi/v1/asset/assetDividend",
+  "/sapi/v1/c2c/orderMatch/listUserOrderHistory",
+  "/sapi/v1/asset/get-funding-asset",
 ]);
+/** Read-only endpoints that Binance happens to define as POST (still nothing that can move funds). */
+const POST_READS = new Set(["/sapi/v1/asset/get-funding-asset"]);
 
 export class BinanceAccountError extends Error {
   constructor(
@@ -58,6 +70,7 @@ async function signedGet<T>(
   q.set("timestamp", String(Date.now() + clockOffset));
   const signature = createHmac("sha256", c.apiSecret).update(q.toString()).digest("hex");
   const res = await fetch(`${c.apiBase}${path}?${q.toString()}&signature=${signature}`, {
+    method: POST_READS.has(path) ? "POST" : "GET",
     headers: { "X-MBX-APIKEY": c.apiKey },
     signal: AbortSignal.timeout(15_000),
     cache: "no-store",
@@ -361,6 +374,68 @@ export async function dividends(
         time: x.divTime,
         ...(x.enInfo ? { note: x.enInfo } : {}),
       })),
+    weight: r.weight,
+  };
+}
+
+/** P2P orders (how money usually enters: buying USDT with local currency). Up to 30-day windows, paged. */
+export async function p2pOrders(
+  side: "BUY" | "SELL",
+  start: number,
+  end: number,
+): Promise<{ data: P2POrder[]; weight: UsedWeight }> {
+  const out: P2POrder[] = [];
+  let weight: UsedWeight = { ip: null, uid: null };
+  for (let page = 1; page <= 20; page++) {
+    const r = await signedGet(
+      "/sapi/v1/c2c/orderMatch/listUserOrderHistory",
+      { tradeType: side, startTimestamp: start, endTimestamp: end, page, rows: 100 },
+      z.looseObject({
+        data: z
+          .array(
+            z.looseObject({
+              orderNumber: z.union([z.string(), z.number()]).transform(String),
+              tradeType: z.string(),
+              asset: z.string(),
+              fiat: z.string(),
+              amount: num,
+              totalPrice: num,
+              orderStatus: z.string(),
+              createTime: z.number(),
+            }),
+          )
+          .nullish()
+          .transform((x) => x ?? []),
+      }),
+    );
+    weight = r.weight;
+    for (const o of r.data.data)
+      if (o.orderStatus === "COMPLETED")
+        out.push({
+          id: o.orderNumber,
+          side: side === "BUY" ? "buy" : "sell",
+          asset: o.asset,
+          amount: o.amount,
+          fiat: o.fiat,
+          fiatAmount: o.totalPrice,
+          time: o.createTime,
+        });
+    if (r.data.data.length < 100) break;
+  }
+  return { data: out, weight };
+}
+
+/** Funding wallet balances (P2P coins usually land here, not in Spot). */
+export async function fundingBalances(): Promise<{ data: Balance[]; weight: UsedWeight }> {
+  const r = await signedGet(
+    "/sapi/v1/asset/get-funding-asset",
+    {},
+    z.array(z.looseObject({ asset: z.string(), free: num, locked: num, freeze: num.optional() })),
+  );
+  return {
+    data: r.data
+      .map((b) => ({ asset: b.asset, free: b.free, locked: b.locked + (b.freeze ?? 0) }))
+      .filter((b) => b.free + b.locked > 0),
     weight: r.weight,
   };
 }

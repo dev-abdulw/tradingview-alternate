@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { computePnl, holdingsView, perCoin, realizedByDay, tradeStats, type PriceAt } from "./pnl";
+import {
+  accountValue,
+  breakeven,
+  computePnl,
+  holdingsView,
+  investment,
+  perCoin,
+  realizedByDay,
+  tradeStats,
+  type Holding,
+  type PriceAt,
+} from "./pnl";
 import type { Convert, Trade, Transfer } from "./types";
 
 const DAY = 86_400_000;
@@ -276,5 +287,108 @@ describe("views", () => {
       ["BTC", 80],
       ["SOL", -20],
     ]);
+  });
+});
+
+describe("breakeven", () => {
+  const h = (asset: string, qty: number, avgCost: number, price: number, incomplete = false): Holding => ({
+    asset,
+    qty,
+    avgCost,
+    price,
+    value: qty * price,
+    unrealized: qty * (price - avgCost),
+    unrealizedPct: price / avgCost - 1,
+    incomplete,
+  });
+
+  it("gives each losing coin's breakeven price and the rise needed overall", () => {
+    // BTC: 1 @ 100 now 80; SOL: 10 @ 10 now 12 (in profit). Cost 200, value 200 → not below cost.
+    expect(breakeven([h("BTC", 1, 100, 80), h("SOL", 10, 10, 12)], 0)).toBeNull();
+    // Cost 200, value 180 → +11.1% overall; BTC breakeven at 100 (+25%).
+    const b = breakeven([h("BTC", 1, 100, 80), h("SOL", 10, 10, 10), h("USDT", 50, 1, 1)], 0)!;
+    expect(b.cost).toBe(200);
+    expect(b.value).toBe(180);
+    expect(b.move).toBeCloseTo(200 / 180 - 1);
+    // Every held coin is listed (stablecoins aren't); SOL is exactly at cost.
+    expect(b.rows.map((r) => [r.asset, r.breakeven, +r.move.toFixed(3)])).toEqual([
+      ["SOL", 10, 0],
+      ["BTC", 100, 0.25],
+    ]);
+    expect(b.moveAll).toBeNull();
+  });
+
+  it("also prices recovering realized losses with a uniform rise", () => {
+    // Cost 200, value 180, realized −20 → need 220 / 180 − 1 = +22.2%: BTC must reach 80 × 1.222.
+    const b = breakeven([h("BTC", 1, 100, 80), h("SOL", 10, 10, 10)], -20)!;
+    expect(b.realizedLoss).toBe(20);
+    expect(b.moveAll).toBeCloseTo(220 / 180 - 1);
+    expect(b.rows.find((r) => r.asset === "BTC")!.recoverAll).toBeCloseTo(80 * (220 / 180));
+    expect(b.rows.find((r) => r.asset === "SOL")!.recoverAll).toBeCloseTo(10 * (220 / 180)); // same % on every coin
+  });
+
+  it("leaves out coins with an unknown cost basis", () => {
+    expect(breakeven([h("XRP", 100, 1, 0.5, true)], 0)).toBeNull();
+  });
+});
+
+describe("money in and out (P2P, deposits, withdrawals)", () => {
+  const p2p = [
+    { id: "1", side: "buy" as const, asset: "USDT", amount: 1000, fiat: "PKR", fiatAmount: 290_000, time: 1 },
+    { id: "2", side: "buy" as const, asset: "USDT", amount: 500, fiat: "PKR", fiatAmount: 145_000, time: 2 },
+    { id: "3", side: "sell" as const, asset: "USDT", amount: 300, fiat: "PKR", fiatAmount: 87_000, time: 3 },
+  ];
+  const transfers: Transfer[] = [
+    { id: "d", kind: "deposit", asset: "SOL", amount: 2, fee: 0, time: 1 },
+    { id: "w", kind: "withdrawal", asset: "USDT", amount: 100, fee: 1, time: 4 },
+    { id: "r", kind: "reward", asset: "BNB", amount: 1, fee: 0, time: 4 }, // a reward isn't money you put in
+  ];
+
+  it("sums what you put in and took out, in USD and local currency", () => {
+    const inv = investment({ transfers, p2p }, prices({ SOL: [[0, 50]], BNB: [[0, 600]] }));
+    expect(inv.inUsd).toBe(1000 + 500 + 100); // P2P buys + SOL deposit at $50
+    expect(inv.outUsd).toBe(300 + 101); // P2P sell + withdrawal incl. fee
+    expect(inv.net).toBe(1199);
+    expect(inv.fiat.PKR).toEqual({ in: 435_000, out: 87_000 });
+    expect(inv.counts).toEqual({ p2pBuys: 2, p2pSells: 1, deposits: 1, withdrawals: 1 });
+  });
+
+  it("P2P buys of a coin enter at market value; USDT is cash", () => {
+    const r = computePnl(
+      { trades: [], converts: [], transfers: [], p2p: [{ ...p2p[0]!, asset: "BTC", amount: 0.01 }] },
+      prices({ BTC: [[0, 30_000]] }),
+    );
+    expect(r.positions.get("BTC")!.cost).toBeCloseTo(300);
+    expect(r.journal[0]).toMatchObject({ kind: "p2p-buy", label: "BTC · PKR 290,000" });
+  });
+
+  it("account value counts every balance at live prices", () => {
+    const v = accountValue(
+      [
+        { asset: "BTC", free: 0.1, locked: 0 },
+        { asset: "USDT", free: 50, locked: 0 },
+      ],
+      (a: string) => (({ BTC: 50_000, USDT: 1 }) as Record<string, number>)[a] ?? null,
+    );
+    expect(v).toBe(5050);
+  });
+
+  it("breakeven against the money you put in: every coin rises by the same %", () => {
+    const h = (asset: string, qty: number, avgCost: number, price: number): Holding => ({
+      asset,
+      qty,
+      avgCost,
+      price,
+      value: qty * price,
+      unrealized: qty * (price - avgCost),
+      unrealizedPct: price / avgCost - 1,
+      incomplete: false,
+    });
+    // Coins worth 180 (cost 200) + 20 cash elsewhere; you put in 300 → coins must reach 280: +55.6%.
+    const b = breakeven([h("BTC", 1, 100, 80), h("SOL", 10, 10, 10)], -50, { net: 300, otherValue: 20 })!;
+    expect(b.basis).toBe("invested");
+    expect(b.target).toBe(300);
+    expect(b.moveAll).toBeCloseTo(280 / 180 - 1);
+    expect(b.rows.find((r) => r.asset === "SOL")!.recoverAll).toBeCloseTo(10 * (280 / 180));
   });
 });

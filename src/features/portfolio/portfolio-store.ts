@@ -5,6 +5,7 @@ import { portfolioCache } from "@/lib/portfolio/cache";
 import { priceNeeds } from "@/lib/portfolio/pnl";
 import { loadPrices } from "@/lib/portfolio/prices";
 import {
+  DATA_VERSION,
   emptyState,
   fetchAllSymbols,
   PortfolioApiError,
@@ -88,7 +89,10 @@ export const usePortfolio = create<State>()((set, get) => ({
         const data = await portfolioCache().get<SyncState>(cacheKey(status.demo));
         set({ data: data ?? null });
         // First visit on this device, or stale: fetch what's new.
-        if (!data || !data.syncedAt || Date.now() - data.syncedAt > 10 * 60_000) void get().sync("quick");
+        // Also when the cache predates a kind of history the app now reads (e.g. P2P).
+        const outdated = (data?.dataVersion ?? 1) < DATA_VERSION;
+        if (!data || !data.syncedAt || outdated || Date.now() - data.syncedAt > 10 * 60_000)
+          void get().sync("quick");
       }
     } catch {
       set({ statusError: "Couldn’t reach the server." });
@@ -136,9 +140,10 @@ export const usePortfolio = create<State>()((set, get) => ({
         mode,
         signal,
         onProgress: (progress) => set({ progress }),
+        // Save progress so an interrupted sync resumes, but don't show half-synced,
+        // not-yet-priced numbers: the screen keeps the last complete result.
         checkpoint: async (s) => {
           await cache.set(key, s);
-          set({ data: { ...s } });
         },
       });
       set({ progress: { phase: "Pricing history", done: 0, total: 1 } });
@@ -180,6 +185,7 @@ export const usePortfolio = create<State>()((set, get) => ({
           withdrawalsTo: historyStart,
           dustTo: historyStart,
           rewardsTo: historyStart,
+          p2pTo: historyStart,
         }
       : emptyState(historyStart);
     await portfolioCache().set(cacheKey(status.demo), next);

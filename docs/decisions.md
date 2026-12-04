@@ -488,3 +488,18 @@ A pair the server rejects is skipped, not fatal. (Binance lists coins with non-L
 - **Rounding tolerance:** unexplained amounts worth **under $1** count as rounding or exchange dust, not missing history. The real account had a ~0.0001 BNB (≈$0.07) shortfall and 0.23 PEPE (≈$0.000001) that had kept coins flagged.
 - **Display:** money under a cent shows as "<$0.01"; prices keep their significant digits.
 - **Result on the real account:** 322 trades across 20 pairs, 50 conversions, rewards, a deposit and a withdrawal. Everything is priced, nothing is flagged, and the first sync takes about 100s.
+
+### D64. Portfolio: small balances, breakeven, money in vs now (user requests, 2026-12-04)
+
+- **Balances under $1 are ignored.** They aren't listed, counted in totals, or flagged. A "show N small balances" toggle reveals them.
+- **Breakeven** (only when holdings are worth less than they cost). Two columns per coin:
+  - **Back to cost:** the coin's average buy price (fees included) and the % rise needed.
+  - **Total investment:** every coin rises by the **same %** until the whole account is worth the money you put in, so losses on coins already sold are included. Coins above their own cost are still listed, because they need the same %.
+  - When money-in history is unavailable, the fallback target is cost + realized losses.
+- **Your investment:** money in vs money out.
+  - **In:** P2P buys and deposits. **Out:** P2P sells and withdrawals. Both are valued in USD when they happened, and the local-currency totals come from the P2P orders.
+  - It's compared with **account value now**: Spot plus Funding wallet at live prices.
+  - New read-only endpoints: `/sapi/v1/c2c/orderMatch/listUserOrderHistory` (30-day windows, paged) and `/sapi/v1/asset/get-funding-asset`. The latter is defined by Binance as POST, so it's allowlisted as a "POST read".
+  - **On the real account:** 10 P2P buys (Rs 2,030,000) and 5 sells (Rs 601,383); net invested $4,867.00 (Rs 1,428,617). The fiat-deposit and card-purchase histories are empty for this account.
+- **No half-synced numbers on screen.** Checkpoints are only cached (so a sync can resume). A first sync shows a progress panel; later syncs keep the last complete result on screen.
+- **`dataVersion` on the cache:** when sync learns a new kind of history, older caches re-sync immediately. Before this, a cache from before P2P showed "net invested −$2".

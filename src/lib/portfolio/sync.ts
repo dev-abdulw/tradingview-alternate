@@ -13,7 +13,7 @@
  * and backs off on 429 with Binance's Retry-After.
  */
 import type { PriceTable } from "./prices";
-import type { Balance, Convert, Trade, Transfer, UsedWeight } from "./types";
+import type { Balance, Convert, P2POrder, Trade, Transfer, UsedWeight } from "./types";
 
 const DAY = 86_400_000;
 export const COMMON_QUOTES = ["USDT", "BUSD", "FDUSD", "USDC", "TUSD", "BTC", "ETH", "BNB"] as const;
@@ -23,6 +23,12 @@ export type SymbolMap = Map<string, SymbolInfo>;
 
 export type SyncState = {
   version: 1;
+  /**
+   * Which kinds of history this cache contains. When a new kind is added (dust,
+   * rewards, P2P…), older caches are re-synced right away instead of showing
+   * numbers without it.
+   */
+  dataVersion?: number;
   /** Earliest date synced for Convert / deposit / withdrawal history. */
   historyStart: number;
   trades: Trade[];
@@ -38,13 +44,21 @@ export type SyncState = {
   /** Optional: caches from before dust/rewards were synced don't have them (start from historyStart). */
   dustTo?: number;
   rewardsTo?: number;
+  /** P2P orders (money in / out in local currency) and the Funding wallet. */
+  p2p?: P2POrder[];
+  p2pTo?: number;
+  funding?: Balance[];
   balances: Balance[];
   syncedAt: number | null;
   prices: PriceTable;
 };
 
+/** Bump when sync starts reading a new kind of history. 2 = dust, rewards, P2P, Funding wallet. */
+export const DATA_VERSION = 2;
+
 export const emptyState = (historyStart: number): SyncState => ({
   version: 1,
+  dataVersion: DATA_VERSION,
   historyStart,
   trades: [],
   cursors: {},
@@ -56,6 +70,9 @@ export const emptyState = (historyStart: number): SyncState => ({
   withdrawalsTo: historyStart,
   dustTo: historyStart,
   rewardsTo: historyStart,
+  p2p: [],
+  p2pTo: historyStart,
+  funding: [],
   balances: [],
   syncedAt: null,
   prices: {},
@@ -228,6 +245,15 @@ export async function runSync(initial: SyncState, opts: SyncOptions): Promise<Sy
     s.transfers = dedupe([...s.transfers, ...list], (x) => `${x.kind}:${x.id}`);
   });
   s.rewardsTo = now;
+  // Money in and out through P2P (buying USDT with local currency is the usual way in).
+  await windows(s.p2pTo ?? s.historyStart, 30, "P2P orders", async (start, end) => {
+    for (const side of ["BUY", "SELL"] as const) {
+      const list = await call<P2POrder[]>("p2p", { side, start, end });
+      s.p2p = dedupe([...(s.p2p ?? []), ...list], (o) => o.id);
+    }
+  });
+  s.p2pTo = now;
+  s.funding = await call<Balance[]>("funding", {});
   await opts.checkpoint?.(s);
 
   // 3) Trades per symbol (incremental by trade id).
@@ -278,6 +304,7 @@ export async function runSync(initial: SyncState, opts: SyncOptions): Promise<Sy
   }
   s.trades = dedupe(s.trades, (t) => `${t.symbol}#${t.id}`).sort((a, b) => a.time - b.time);
   s.syncedAt = now;
+  s.dataVersion = DATA_VERSION;
   opts.onProgress?.({ phase: "Done", done: 1, total: 1 });
   return s;
 }

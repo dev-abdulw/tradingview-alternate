@@ -14,7 +14,7 @@
  *  - Selling more than the history explains (missing trades) realizes only the
  *    explained part and flags the coin as incomplete — no guessing.
  */
-import { isStable, type Convert, type Trade, type Transfer } from "./types";
+import { isStable, type Balance, type Convert, type P2POrder, type Trade, type Transfer } from "./types";
 
 /** Unexplained amounts worth less than this are treated as rounding/dust, not missing history. */
 export const DUST_USD = 1;
@@ -52,7 +52,7 @@ export type Realization = {
 
 export type JournalRow = {
   key: string;
-  kind: "buy" | "sell" | "convert" | "deposit" | "reward" | "withdrawal";
+  kind: "buy" | "sell" | "convert" | "deposit" | "reward" | "withdrawal" | "p2p-buy" | "p2p-sell";
   time: number;
   /** e.g. "BTC/USDT", "ETH → SOL", "BTC" */
   label: string;
@@ -85,15 +85,31 @@ export type PnlResult = {
 };
 
 type Event =
-  { type: "trade"; t: Trade } | { type: "convert"; c: Convert } | { type: "transfer"; x: Transfer };
+  | { type: "trade"; t: Trade }
+  | { type: "convert"; c: Convert }
+  | { type: "transfer"; x: Transfer }
+  | { type: "p2p"; o: P2POrder };
 
-const timeOf = (e: Event) => (e.type === "trade" ? e.t.time : e.type === "convert" ? e.c.time : e.x.time);
+const timeOf = (e: Event) =>
+  e.type === "trade" ? e.t.time : e.type === "convert" ? e.c.time : e.type === "p2p" ? e.o.time : e.x.time;
 
-/** Ties at the same millisecond: deposits first, withdrawals last, so a deposit-then-sell still matches. */
-const orderOf = (e: Event) => (e.type === "transfer" ? (e.x.kind === "withdrawal" ? 2 : 0) : 1);
+/** Ties at the same millisecond: money in first, money out last, so a deposit-then-sell still matches. */
+const orderOf = (e: Event) =>
+  e.type === "transfer"
+    ? e.x.kind === "withdrawal"
+      ? 2
+      : 0
+    : e.type === "p2p"
+      ? e.o.side === "buy"
+        ? 0
+        : 2
+      : 1;
+
+/** Money format for journal labels of P2P orders: "PKR 200,000". */
+const fiatLabel = (o: P2POrder) => `${o.fiat} ${Math.round(o.fiatAmount).toLocaleString("en-US")}`;
 
 export function computePnl(
-  input: { trades: Trade[]; converts: Convert[]; transfers: Transfer[] },
+  input: { trades: Trade[]; converts: Convert[]; transfers: Transfer[]; p2p?: P2POrder[] },
   priceAt: PriceAt,
 ): PnlResult {
   const positions = new Map<string, Position>();
@@ -234,6 +250,7 @@ export function computePnl(
     ...input.trades.map((t): Event => ({ type: "trade", t })),
     ...input.converts.map((c): Event => ({ type: "convert", c })),
     ...input.transfers.map((x): Event => ({ type: "transfer", x })),
+    ...(input.p2p ?? []).map((o): Event => ({ type: "p2p", o })),
   ].sort((a, b) => timeOf(a) - timeOf(b) || orderOf(a) - orderOf(b));
 
   for (const e of events) {
@@ -346,6 +363,37 @@ export function computePnl(
         pnl: r.realized?.pnl ?? null,
         partial: r.realized?.partial ?? false,
       });
+    } else if (e.type === "p2p") {
+      // P2P: buying crypto with local currency (money in) or selling it for cash (money out).
+      // USDT is cash; any other coin enters at market value or is sold at it.
+      const o = e.o;
+      const unit = isStable(o.asset) ? 1 : priceAt(o.asset, o.time);
+      if (unit === null) totals.unpriced++;
+      const v = unit === null ? null : o.amount * unit;
+      let pnl: number | null = null;
+      if (o.side === "buy") acquire(o.asset, o.amount, v ?? 0);
+      else {
+        const r = dispose(o.asset, o.amount, v ?? 0, {
+          time: o.time,
+          source: "trade",
+          ref: `p2p#${o.id}`,
+          realize: v !== null,
+        });
+        pnl = r?.pnl ?? null;
+      }
+      journal.push({
+        key: `p2p#${o.id}`,
+        kind: o.side === "buy" ? "p2p-buy" : "p2p-sell",
+        time: o.time,
+        label: `${o.asset} · ${fiatLabel(o)}`,
+        asset: o.asset,
+        qty: o.amount,
+        price: o.amount > 0 ? o.fiatAmount / o.amount : null,
+        usd: v,
+        feeUsd: 0,
+        pnl,
+        partial: false,
+      });
     } else {
       const x = e.x;
       const unit = isStable(x.asset) ? 1 : priceAt(x.asset, x.time);
@@ -410,7 +458,12 @@ export function computePnl(
 }
 
 /** Every (asset, time) the engine will ask a price for: load these before computePnl. */
-export function priceNeeds(input: { trades: Trade[]; converts: Convert[]; transfers: Transfer[] }) {
+export function priceNeeds(input: {
+  trades: Trade[];
+  converts: Convert[];
+  transfers: Transfer[];
+  p2p?: P2POrder[];
+}) {
   const needs: { asset: string; time: number }[] = [];
   const need = (asset: string, time: number) => {
     if (!isStable(asset)) needs.push({ asset, time });
@@ -431,6 +484,7 @@ export function priceNeeds(input: { trades: Trade[]; converts: Convert[]; transf
     }
   }
   for (const x of input.transfers) need(x.asset, x.time);
+  for (const o of input.p2p ?? []) need(o.asset, o.time);
   return needs;
 }
 
@@ -569,4 +623,140 @@ export function perCoin(positions: Map<string, Position>, holdings: Holding[]) {
       };
     })
     .sort((a, b) => b.total - a.total);
+}
+
+/* -------------------------------- breakeven -------------------------------- */
+
+export type BreakevenRow = {
+  asset: string;
+  qty: number;
+  price: number;
+  /** Price at which this coin is back to what you paid for it (= average cost). */
+  breakeven: number;
+  /** Rise needed from today's price, e.g. 0.142 = +14.2% (≤ 0: already above cost). */
+  move: number;
+  /** Price if every holding rose by the same % needed to also win back realized losses. */
+  recoverAll: number | null;
+};
+
+export type Breakeven = {
+  /** What the coins you hold cost you, and what they're worth now (coins with a known cost). */
+  cost: number;
+  value: number;
+  /** Rise across all holdings needed to get back to cost, e.g. 0.097 = +9.7%. */
+  move: number;
+  /** Realized loss so far (positive number), when there is one. */
+  realizedLoss: number;
+  /** Rise across all holdings needed to also win back realized losses (null if none). */
+  moveAll: number | null;
+  rows: BreakevenRow[];
+  /** What "total investment" means here: money you put in (P2P/deposits), or cost + realized losses. */
+  basis: "invested" | "realized";
+  /** Account value to reach for the total-investment target (null when not needed). */
+  target: number | null;
+};
+
+/**
+ * Where your current holdings break even. Only coins with a known cost and a
+ * live price count (stablecoins are cash). Null when they're not below cost.
+ */
+export function breakeven(
+  holdings: Holding[],
+  realized: number,
+  /**
+   * When the money you put in is known: the total-investment target becomes
+   * "account worth what you put in". `otherValue` = cash and coins not in the
+   * table (stablecoins, dust, Funding wallet), which count toward it as they are.
+   */
+  invested?: { net: number; otherValue: number } | null,
+): Breakeven | null {
+  const known = holdings.filter(
+    (h) => !isStable(h.asset) && !h.incomplete && h.avgCost !== null && h.price !== null && h.price > 0,
+  );
+  const cost = known.reduce((a, h) => a + h.avgCost! * h.qty, 0);
+  const value = known.reduce((a, h) => a + h.price! * h.qty, 0);
+  if (value <= 0 || value >= cost) return null;
+  const realizedLoss = realized < 0 ? -realized : 0;
+  const target = invested
+    ? invested.net - invested.otherValue
+    : realizedLoss > 0
+      ? cost + realizedLoss
+      : null;
+  const moveAll = target !== null && target > value ? target / value - 1 : null;
+  // Every coin is listed: one already above its own cost still has to rise by the
+  // same % for the total-investment target.
+  const rows = known
+    .map((h) => ({
+      asset: h.asset,
+      qty: h.qty,
+      price: h.price!,
+      breakeven: h.avgCost!,
+      move: h.avgCost! / h.price! - 1,
+      recoverAll: moveAll === null ? null : h.price! * (1 + moveAll),
+    }))
+    .sort((a, b) => b.qty * b.price - a.qty * a.price);
+  return {
+    cost,
+    value,
+    move: cost / value - 1,
+    realizedLoss,
+    moveAll,
+    rows,
+    basis: invested ? "invested" : "realized",
+    target: target === null ? null : target + (invested?.otherValue ?? 0),
+  };
+}
+
+/* -------------------------------- investment ------------------------------- */
+
+export type Investment = {
+  /** Money put in: P2P buys + deposits, in USD at the time. */
+  inUsd: number;
+  /** Money taken out: P2P sells + withdrawals, in USD at the time. */
+  outUsd: number;
+  net: number;
+  /** The same in local currency, per currency (P2P only), e.g. { PKR: { in, out } }. */
+  fiat: Record<string, { in: number; out: number }>;
+  counts: { p2pBuys: number; p2pSells: number; deposits: number; withdrawals: number };
+};
+
+/** How much money you put into Binance and took out (P2P and crypto deposits/withdrawals). */
+export function investment(input: { transfers: Transfer[]; p2p?: P2POrder[] }, priceAt: PriceAt): Investment {
+  const usdAt = (asset: string, amount: number, t: number) =>
+    isStable(asset) ? amount : (priceAt(asset, t) ?? 0) * amount;
+  const inv: Investment = {
+    inUsd: 0,
+    outUsd: 0,
+    net: 0,
+    fiat: {},
+    counts: { p2pBuys: 0, p2pSells: 0, deposits: 0, withdrawals: 0 },
+  };
+  for (const o of input.p2p ?? []) {
+    const f = (inv.fiat[o.fiat] ??= { in: 0, out: 0 });
+    if (o.side === "buy") {
+      inv.inUsd += usdAt(o.asset, o.amount, o.time);
+      f.in += o.fiatAmount;
+      inv.counts.p2pBuys++;
+    } else {
+      inv.outUsd += usdAt(o.asset, o.amount, o.time);
+      f.out += o.fiatAmount;
+      inv.counts.p2pSells++;
+    }
+  }
+  for (const x of input.transfers) {
+    if (x.kind === "deposit") {
+      inv.inUsd += usdAt(x.asset, x.amount, x.time);
+      inv.counts.deposits++;
+    } else if (x.kind === "withdrawal") {
+      inv.outUsd += usdAt(x.asset, x.amount + x.fee, x.time);
+      inv.counts.withdrawals++;
+    }
+  }
+  inv.net = inv.inUsd - inv.outUsd;
+  return inv;
+}
+
+/** Total value of balances (Spot + Funding) at live prices; unknown prices count as 0. */
+export function accountValue(balances: Balance[], price: (asset: string) => number | null): number {
+  return balances.reduce((a, b) => a + (b.free + b.locked) * (price(b.asset) ?? 0), 0);
 }
