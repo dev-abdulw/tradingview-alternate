@@ -161,3 +161,16 @@ test("multi-chart 2×2 loads four charts", async ({ page }) => {
   await page.getByRole("menuitemradio", { name: /2×2/ }).click();
   await expect(page.locator('[data-testid="chart-canvas"][data-series]')).toHaveCount(4, { timeout: 30_000 });
 });
+
+test("opening the portfolio from the charts tears charts down cleanly (no “Object is disposed”)", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await openApp(page);
+  await page.waitForTimeout(1000);
+  await page.getByRole("link", { name: "Portfolio" }).first().click();
+  await page.waitForURL("**/portfolio");
+  await page.waitForTimeout(1000);
+  expect(errors).toEqual([]);
+});

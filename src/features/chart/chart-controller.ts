@@ -41,6 +41,7 @@ import { formatPrice, formatVolume } from "@/lib/market-data/precision";
 import type { Kline } from "@/lib/market-data/types";
 import type { ChartColors } from "./chart-colors";
 import type { ChartType, ScaleMode } from "./chart-store";
+import { removeChartSafely } from "./remove-chart";
 import { INDICATOR_META, type IndicatorConfig } from "./indicator-config";
 import { readIndicator, readVolume, type Reading } from "./indicator-readings";
 
@@ -390,7 +391,9 @@ export class ChartController {
     if (this.frame !== null) cancelAnimationFrame(this.frame);
     this.chart.unsubscribeCrosshairMove(this.onCrosshair);
     this.chart.timeScale().unsubscribeVisibleLogicalRangeChange(this.onRange);
-    this.chart.remove();
+    this.crosshairListeners.clear();
+    this.mainListeners.clear();
+    removeChartSafely(this.chart);
   }
 
   /** Bar index at or before `time` (seconds); -1 if none. */

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useChartColors } from "@/features/chart/chart-colors";
+import { removeChartSafely } from "@/features/chart/remove-chart";
 import { useSettings } from "@/features/settings/settings-store";
 import { signedUsd } from "./format";
 
@@ -78,7 +79,7 @@ export function PnlChart({ points }: { points: Point[] }) {
                 : null;
           setHover(key ? (byDay.get(key) ?? null) : null);
         });
-        dispose = () => chart.remove();
+        dispose = () => removeChartSafely(chart);
       },
     );
     return () => {

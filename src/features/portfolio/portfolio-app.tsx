@@ -49,7 +49,7 @@ export function PortfolioApp() {
   }, []);
 
   return (
-    <div className="flex min-h-dvh flex-col bg-app">
+    <div className="flex h-dvh flex-col overflow-y-auto overscroll-contain bg-app">
       <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b border-line bg-panel px-3">
         <Link
           href="/"

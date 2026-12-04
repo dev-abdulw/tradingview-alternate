@@ -33,6 +33,12 @@ test("portfolio is locked, unlocks with the password, syncs and shows P&L", asyn
   await expect(page.getByText(/closed trades/)).toBeVisible();
   expect(await seriousA11yIssues(page)).toEqual([]);
 
+  // The page scrolls (the app shell locks body scrolling; the portfolio has its own scroller).
+  const scroller = page.locator("main").locator("..");
+  await page.mouse.move(600, 500);
+  await page.mouse.wheel(0, 600);
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+
   // Holdings, per-coin and journal views.
   await expect(page.getByRole("table", { name: /Current holdings/ })).toContainText("BTC");
   await page.getByRole("tab", { name: "By coin" }).click();
