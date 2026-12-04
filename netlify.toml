@@ -1,0 +1,12 @@
+# Netlify: the portfolio's Binance requests run in an Edge Function (at the
+# location nearest the visitor) because regular functions run in the US, which
+# Binance refuses. See docs/deployment.md.
+[build]
+  command = "pnpm build:edge && pnpm build"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[[edge_functions]]
+  path = "/api/portfolio/*"
+  function = "portfolio-data"

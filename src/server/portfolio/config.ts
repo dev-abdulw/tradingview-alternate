@@ -18,9 +18,18 @@ export type PortfolioConfig = {
   demo: boolean;
 };
 
+/** Node (process.env) or a Netlify Edge Function (Netlify.env, Deno), whichever is running. */
+function readEnv(key: string): string | undefined {
+  const g = globalThis as unknown as {
+    Netlify?: { env?: { get(k: string): string | undefined } };
+    process?: { env?: Record<string, string | undefined> };
+  };
+  return g.Netlify?.env?.get(key) ?? g.process?.env?.[key];
+}
+
 export function portfolioConfig(): PortfolioConfig {
   const env = (k: string) => {
-    const v = process.env[k]?.trim();
+    const v = readEnv(k)?.trim();
     return v ? v : null;
   };
   const base = env("BINANCE_API_BASE") ?? "https://api.binance.com";

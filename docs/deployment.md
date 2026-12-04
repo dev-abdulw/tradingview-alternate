@@ -87,3 +87,23 @@ The dashboard reads your own Binance account through a **read-only** API key on 
   - The server only calls an allowlist of read endpoints; there's no generic proxy.
   - Account history is cached in the browser's IndexedDB, and signing out clears it.
 - **Demo:** `PORTFOLIO_DEMO=1` (with any `DASHBOARD_PASSWORD`) serves a built-in demo account priced at real historical closes. The e2e tests use it.
+
+## Netlify
+
+The repo includes `netlify.toml`. Netlify detects Next.js and runs it with its adapter.
+
+1. **Environment variables:** Site configuration → Environment variables. Use the same names as above: `DASHBOARD_PASSWORD`, `BINANCE_API_KEY`, `BINANCE_API_SECRET`, `CRYPTOETF_API_KEY` and `NEXT_PUBLIC_SITE_URL`.
+   - Tick **"Contains secret values"** for the first four.
+   - Scope: **All** (or at least Functions).
+   - `NODE_VERSION=22` is already set in `netlify.toml`.
+2. **Binance region (handled for you):**
+   - Netlify's regular functions run in the US (Ohio on the free plan), and changing their region is a paid feature. Binance refuses US servers.
+   - So the portfolio's Binance requests run in a **Netlify Edge Function**, at the Netlify location nearest the visitor.
+   - `netlify.toml` builds it with `pnpm build:edge` and serves it at `/api/portfolio/*`.
+   - Login, logout and status still go to the Next.js route, because the edge function passes them through.
+   - It's the same code as the Next.js route (`src/server/portfolio/actions.ts` and `session.ts`), bundled by esbuild into one self-contained file.
+   - **Caveat:** it works when you open the dashboard from outside the US. From inside the US, the nearest edge location is in the US too.
+3. **Deploy:** push, or use Deploys → Trigger deploy.
+   - **Check:** open `/portfolio`, unlock it and sync.
+   - **"Binance refuses requests from this server's location":** the edge function isn't serving the request. Check the deploy log lists the `portfolio-data` edge function.
+   - **"Binance rejected the API key":** re-paste the key and secret.

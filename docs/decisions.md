@@ -503,3 +503,21 @@ A pair the server rejects is skipped, not fatal. (Binance lists coins with non-L
   - **On the real account:** 10 P2P buys (Rs 2,030,000) and 5 sells (Rs 601,383); net invested $4,867.00 (Rs 1,428,617). The fiat-deposit and card-purchase histories are empty for this account.
 - **No half-synced numbers on screen.** Checkpoints are only cached (so a sync can resume). A first sync shows a progress panel; later syncs keep the last complete result on screen.
 - **`dataVersion` on the cache:** when sync learns a new kind of history, older caches re-sync immediately. Before this, a cache from before P2P showed "net invested −$2".
+
+### D65. Netlify: Binance requests through an Edge Function (user choice, 2026-12-04)
+
+**Problem:** Netlify's free plan runs functions in Ohio (us-east-2), with no region setting, and Binance returns 451 to US servers.
+
+**User's choice:** a Netlify Edge Function, rather than moving to Vercel or paying for Netlify region selection.
+
+**How:**
+
+- **Runtime-neutral core.** Request signing and session tokens moved from `node:crypto` to **Web Crypto** (`session.ts`), and config reads `Netlify.env` or `process.env`. The data actions moved from the route into `actions.ts`.
+- **Bundling.** `edge-handler.ts` (session check, then `portfolioData`) is bundled by `scripts/build-edge.mjs` (esbuild, `react-server` condition) into `netlify/edge-functions/portfolio-data.js`. The file is git-ignored and generated in the Netlify build.
+- **Routing.** It's mapped to `/api/portfolio/*` in `netlify.toml`. It returns `undefined` for login, logout and status, so those continue to Next.js.
+
+**Compatibility:** tokens made with Web Crypto are byte-identical to the earlier Node ones, so existing sessions stay valid (unit-tested).
+
+**Bug caught:** `passwordMatches` became async, and an un-awaited call would have accepted any password. It's fixed, with a unit test ("accepts only the right password").
+
+**Verified:** the bundled file was run with a `Netlify.env` stand-in against the real account (status and login passed through; no or forged cookie gave 401; key read-only; balances, P2P and trades returned; bad symbol gave 400). It hasn't been run on Netlify itself yet.

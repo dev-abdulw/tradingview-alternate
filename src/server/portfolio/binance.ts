@@ -1,5 +1,4 @@
 import "server-only";
-import { createHmac } from "node:crypto";
 import { z } from "zod";
 import type {
   Balance,
@@ -11,6 +10,7 @@ import type {
   UsedWeight,
 } from "@/lib/portfolio/types";
 import { portfolioConfig } from "./config";
+import { hmacHex } from "./session";
 
 /**
  * Read-only Binance client. Requests are signed here (HMAC-SHA256 of the query
@@ -68,7 +68,7 @@ async function signedGet<T>(
   for (const [k, v] of Object.entries(params)) if (v !== undefined) q.set(k, String(v));
   q.set("recvWindow", "10000");
   q.set("timestamp", String(Date.now() + clockOffset));
-  const signature = createHmac("sha256", c.apiSecret).update(q.toString()).digest("hex");
+  const signature = await hmacHex(c.apiSecret, q.toString());
   const res = await fetch(`${c.apiBase}${path}?${q.toString()}&signature=${signature}`, {
     method: POST_READS.has(path) ? "POST" : "GET",
     headers: { "X-MBX-APIKEY": c.apiKey },
