@@ -98,3 +98,20 @@ describe("volume reading", () => {
     expect(readVolume([k(1), k(1, { volume: 40, final: false })], avg, 1)?.text).toBe("Low so far");
   });
 });
+
+describe("CVD reading", () => {
+  const series = (n: number, f: (i: number) => number) => Array.from({ length: n }, (_, i) => f(i));
+  it("names who drives the move and flags divergences", () => {
+    const up = bars(series(21, (i) => 100 + i));
+    const down = bars(series(21, (i) => 120 - i));
+    const rising = series(21, (i) => i * 10);
+    const falling = series(21, (i) => -i * 10);
+    expect(readIndicator("cvd", [rising], up, 20)).toEqual({ text: "Buyers driving the rise", tone: "up" });
+    expect(readIndicator("cvd", [falling], down, 20)).toEqual({
+      text: "Sellers driving the drop",
+      tone: "down",
+    });
+    expect(readIndicator("cvd", [falling], up, 20)).toEqual({ text: "Rally on weak buying ⚠", tone: "warn" });
+    expect(readIndicator("cvd", [rising], down, 20)?.text).toBe("Dip being bought ⚠");
+  });
+});

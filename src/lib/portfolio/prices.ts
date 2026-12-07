@@ -82,7 +82,7 @@ export async function loadPrices(
   }
   let done = 0;
   const total = byAsset.size;
-  for (const [asset, hours] of byAsset) {
+  const loadAsset = async (asset: string, hours: Set<number>) => {
     let btc: Map<number, number> | null = null;
     const sorted = [...hours].sort((a, b) => a - b);
     // Group needed hours into request windows so sparse history stays cheap.
@@ -118,9 +118,18 @@ export async function loadPrices(
       row[h] = p === null || usd === null ? null : p * usd;
     }
     opts.onProgress?.(++done, total);
-  }
+  };
+  // A few coins at a time: requests are cheap (weight 2) but can each take seconds.
+  const queue = [...byAsset];
+  const worker = async () => {
+    for (let next = queue.shift(); next; next = queue.shift()) await loadAsset(next[0], next[1]);
+  };
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker));
   return table;
 }
+
+/** Coins priced in parallel. */
+const CONCURRENCY = 4;
 
 /** Read prices from a loaded table (sync, for the P&L engine). */
 export function priceAtFrom(table: PriceTable) {

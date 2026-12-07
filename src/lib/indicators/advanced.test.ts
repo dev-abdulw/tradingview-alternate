@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import ref from "./__fixtures__/btcusdt-1h-advanced.json";
 import base from "./__fixtures__/btcusdt-1h-reference.json";
-import { atr, dmi, mfi, obv, stochRsi, supertrend } from "./advanced";
+import { atr, cvd, dmi, mfi, obv, stochRsi, supertrend } from "./advanced";
 import { source, type Bar, type Series } from "./indicators";
 
 const bars = base.bars as Bar[];
@@ -76,5 +76,19 @@ describe("behaviour on synthetic data", () => {
       volume: 5,
     }));
     expect(obv(b)).toEqual([0, 5, 0, 0, 5]);
+  });
+});
+
+describe("cumulative volume delta", () => {
+  it("adds aggressive buys and subtracts aggressive sells, candle by candle", () => {
+    const bars = [
+      { volume: 10, takerBuyVolume: 7 }, // +4
+      { volume: 10, takerBuyVolume: 2 }, // −6
+      { volume: 4, takerBuyVolume: 4 }, // +4
+    ];
+    expect(cvd(bars)).toEqual([4, -2, 2]);
+  });
+  it("is empty until candles carry the buy/sell split", () => {
+    expect(cvd([{ volume: 5 }, { volume: 5, takerBuyVolume: 5 }])).toEqual([null, 5]);
   });
 });

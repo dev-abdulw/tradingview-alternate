@@ -521,3 +521,29 @@ A pair the server rejects is skipped, not fatal. (Binance lists coins with non-L
 **Bug caught:** `passwordMatches` became async, and an un-awaited call would have accepted any password. It's fixed, with a unit test ("accepts only the right password").
 
 **Verified:** the bundled file was run with a `Netlify.env` stand-in against the real account (status and login passed through; no or forged cookie gave 401; key read-only; balances, P2P and trades returned; bad symbol gave 400). It hasn't been run on Netlify itself yet.
+
+### D66. Order flow: CVD, big trades, order-book walls, liquidations (user request, 2026-12-07)
+
+A **Flow** tab (desktop and tablet next to Details/Signals; phone next to Chart/Signals) plus chart overlays. Each overlay can be switched off. All data is free and keyless; it's live while the coin is open. Plain-English readings throughout.
+
+- **CVD indicator** ("Volume" group): Σ(2·takerBuy − volume) from candles, with a 20-EMA.
+  - Reading over 20 candles: "Buyers driving the rise", "Sellers driving the drop", "Rally on weak buying ⚠" (price up, CVD down), "Dip being bought ⚠", or "Flat price · buyers/sellers absorbing".
+- **Big trades:** the spot `<symbol>@aggTrade` stream, backfilled with the last 1,000 trades.
+  - A market order's fills share **one match time**, so only identical timestamps are grouped. A first version used a 60ms window, which chained different traders into fake "$730K, 134 fills" orders on BTC.
+  - **Auto threshold** ≈ daily volume / 20,000, snapped to $5K…$2.5M; you can also pick a fixed size. Measured live over 90s: BTC ($2.2B/day, threshold $100K) about 9 qualifying orders a minute, max $652K; SOL ($10K) about 9 a minute.
+  - Shown as ▲/▼ markers on their candle (bigger at 4× the threshold) and a live list, with a "last 15 min buys vs sells" reading.
+- **Order-book walls:** REST `depth?limit=1000`, **weight 50 per call**.
+  - Those 1,000 levels only reach about ±1% for BTC, so walls are looked for **within ±1% in 0.05% bands**. A band ≥ 3× the median band on its side is a wall (top 3 per side, nearest first).
+  - Also shown: buy vs sell orders within ±1%. Walls are drawn as dotted price lines.
+  - **Polled every 20s (about 150 weight/min), only on the active chart**, and shared with the Flow tab.
+  - A first version polled every 5s on every chart (about 600/min per chart). In e2e with a 2×2 layout that throttled the IP, and candles stopped loading.
+- **Liquidations:** the futures `<perp>@forceOrder` stream on `/market/stream`.
+  - A forced SELL means longs were liquidated. Binance sends at most one per coin per second, so totals are a floor.
+  - Square markers on the chart for liquidations ≥ $10K. Coins without a perpetual get a note instead.
+  - Verified live: 34 liquidations market-wide and 3 on BTC in 60s.
+- **Plumbing:**
+  - `BinanceProvider.subscribeStream()` reuses the shared sockets, reconnects and resubscribes.
+  - Feeds are reference-counted per symbol, so the chart and the panel share them.
+  - The controller has `setFlowMarkers` (the LW `createSeriesMarkers` plugin, recreated on chart-type change) and `setWallLines`.
+
+**Also:** historical prices for the portfolio now load 4 coins in parallel. Binance's public API was answering in 2–5s per request, and loading one coin at a time took about 84s; in parallel it takes about 42s. The portfolio e2e allows the first sync up to 150s.

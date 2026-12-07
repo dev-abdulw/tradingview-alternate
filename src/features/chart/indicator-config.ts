@@ -13,6 +13,7 @@ export const INDICATOR_KINDS = [
   "atr",
   "obv",
   "mfi",
+  "cvd",
 ] as const;
 export type IndicatorKind = (typeof INDICATOR_KINDS)[number];
 
@@ -70,6 +71,21 @@ export type IndicatorMeta = {
   about: string;
   /** How to read it. */
   read: string;
+};
+
+/** Order flow: aggressive buying minus selling, added up. */
+const CVD_META_DEF: IndicatorMeta = {
+  name: "Cumulative volume delta (order flow)",
+  short: "CVD",
+  pane: "own",
+  group: "volume",
+  defaults: {},
+  color: "flag-green",
+  fields: [],
+  format: "volume",
+  about:
+    "Adds up, candle by candle, how much was bought with market orders minus how much was sold with them: who is pushing, buyers or sellers.",
+  read: "CVD rising with price = buyers are driving the move. Price rising while CVD falls = the rally runs on weak buying (a warning). Price falling while CVD rises = dips are being bought.",
 };
 
 export const INDICATOR_META: Record<IndicatorKind, IndicatorMeta> = {
@@ -230,6 +246,7 @@ export const INDICATOR_META: Record<IndicatorKind, IndicatorMeta> = {
     about: "Like RSI, but weighted by volume: it measures buying versus selling pressure on a 0–100 scale.",
     read: "Above 80 = overbought with heavy buying. Below 20 = oversold with heavy selling. Above 50 = money flowing in.",
   },
+  cvd: CVD_META_DEF,
 };
 
 /** The volume pane isn't a configurable indicator, but it gets the same ⓘ explanation. */

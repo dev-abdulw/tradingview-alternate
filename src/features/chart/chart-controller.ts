@@ -9,6 +9,7 @@ import {
   CandlestickSeries,
   ColorType,
   createChart,
+  createSeriesMarkers,
   CrosshairMode,
   HistogramSeries,
   LineSeries,
@@ -17,9 +18,11 @@ import {
   TickMarkType,
   type IChartApi,
   type IPriceLine,
+  type ISeriesMarkersPluginApi,
   type ISeriesApi,
   type LogicalRange,
   type MouseEventParams,
+  type SeriesMarkerBar,
   type SeriesType,
   type Time,
   type UTCTimestamp,
@@ -36,7 +39,7 @@ import {
   type Bar,
   type Series,
 } from "@/lib/indicators/indicators";
-import { atr, dmi, mfi, obv, stochRsi, supertrend } from "@/lib/indicators/advanced";
+import { atr, cvd, dmi, mfi, obv, stochRsi, supertrend } from "@/lib/indicators/advanced";
 import { formatPrice, formatVolume } from "@/lib/market-data/precision";
 import type { Kline } from "@/lib/market-data/types";
 import type { ChartColors } from "./chart-colors";
@@ -56,6 +59,19 @@ export type ControllerOptions = { colors: ChartColors; timezone: string; locale:
 
 export type AlertLine = { id: string; price: number; label: string };
 
+/** A big trade or liquidation to mark on the chart (time in ms). */
+export type FlowMarker = {
+  id: string;
+  time: number;
+  kind: "buy" | "sell" | "liq-long" | "liq-short";
+  label: string;
+  /** 1 = normal, 2 = very large. */
+  size: number;
+};
+
+/** An order-book wall to draw as a price line. */
+export type WallLine = { price: number; side: "bid" | "ask"; label: string };
+
 export class ChartController {
   readonly chart: IChartApi;
   private mainSeries: ISeriesApi<SeriesType>;
@@ -74,6 +90,10 @@ export class ChartController {
   private overlays = new Map<string, IndicatorState>();
   private panes: IndicatorState[] = [];
   private alertLines: IPriceLine[] = [];
+  private flowMarkers: FlowMarker[] = [];
+  private markersApi: ISeriesMarkersPluginApi<Time> | null = null;
+  private walls: WallLine[] = [];
+  private wallLines: IPriceLine[] = [];
   private alerts: AlertLine[] = [];
   private crosshairListeners = new Set<(index: number | null, time: number | null) => void>();
   private needOlder: (() => void) | null = null;
@@ -248,6 +268,11 @@ export class ChartController {
     this.setPrecision(this.decimals, this.tick);
     this.renderMain();
     this.renderAlertLines();
+    // The markers plugin and price lines belonged to the old series.
+    this.markersApi = null;
+    this.wallLines = [];
+    this.renderFlow();
+    this.renderWalls();
     for (const cb of this.mainListeners) cb();
   }
 
@@ -269,6 +294,7 @@ export class ChartController {
     this.renderMain();
     this.renderVolume();
     this.recomputeIndicators(true);
+    this.renderFlow();
     if (fresh) {
       this.olderAllowedAt = performance.now() + 800;
       this.chart.timeScale().resetTimeScale();
@@ -314,6 +340,18 @@ export class ChartController {
   setAlertLines(alerts: AlertLine[]) {
     this.alerts = alerts;
     this.renderAlertLines();
+  }
+
+  /** Big trades and liquidations, pinned to the candle they happened in. */
+  setFlowMarkers(markers: FlowMarker[]) {
+    this.flowMarkers = markers;
+    this.renderFlow();
+  }
+
+  /** Order-book walls as dotted price lines. */
+  setWallLines(walls: WallLine[]) {
+    this.walls = walls;
+    this.renderWalls();
   }
 
   onCrosshairIndex(cb: (index: number | null, time: number | null) => void): () => void {
@@ -613,6 +651,10 @@ export class ChartController {
       }
       case "mfi":
         return [mfi(this.bars, p.length ?? 14)];
+      case "cvd": {
+        const line = cvd(this.bars);
+        return [line, ema(line, 20)];
+      }
     }
   }
 
@@ -714,7 +756,7 @@ export class ChartController {
               ? [{ color }, { color: this.colors.warning }]
               : c.kind === "adx"
                 ? [{ color, width: 2 }, { color: this.colors.up }, { color: this.colors.down }]
-                : c.kind === "obv"
+                : c.kind === "obv" || c.kind === "cvd"
                   ? [{ color }, { color: withA(this.colors.text, 0.7), style: LineStyle.Dashed }]
                   : [{ color }];
           const first = this.chart.addSeries(
@@ -774,6 +816,48 @@ export class ChartController {
     }
     this.layoutPanes();
     this.recomputeIndicators(true);
+  }
+
+  private renderFlow() {
+    const first = this.bars[0];
+    if (!first && !this.markersApi) return;
+    const style: Record<FlowMarker["kind"], Pick<SeriesMarkerBar<Time>, "position" | "shape" | "color">> = {
+      buy: { position: "belowBar", shape: "arrowUp", color: this.colors.up },
+      sell: { position: "aboveBar", shape: "arrowDown", color: this.colors.down },
+      // Longs liquidated = forced selling (above the candle); shorts = forced buying (below).
+      "liq-long": { position: "aboveBar", shape: "square", color: this.colors.warning },
+      "liq-short": { position: "belowBar", shape: "square", color: this.colors.warning },
+    };
+    const markers: SeriesMarkerBar<Time>[] = [];
+    for (const m of this.flowMarkers) {
+      const i = this.indexAtOrBefore(toTime(m.time));
+      const bar = this.bars[i];
+      if (!bar) continue;
+      markers.push({ id: m.id, time: toTime(bar.time), text: m.label, size: m.size, ...style[m.kind] });
+    }
+    markers.sort((a, b) => (a.time as number) - (b.time as number));
+    if (!this.markersApi) this.markersApi = createSeriesMarkers(this.mainSeries, markers);
+    else this.markersApi.setMarkers(markers);
+  }
+
+  private renderWalls() {
+    for (const l of this.wallLines) {
+      try {
+        this.mainSeries.removePriceLine(l);
+      } catch {
+        /* series was recreated */
+      }
+    }
+    this.wallLines = this.walls.map((w) =>
+      this.mainSeries.createPriceLine({
+        price: w.price,
+        color: w.side === "bid" ? this.colors.up : this.colors.down,
+        lineStyle: LineStyle.Dotted,
+        lineWidth: 1,
+        axisLabelVisible: false,
+        title: w.label,
+      }),
+    );
   }
 
   private renderAlertLines() {

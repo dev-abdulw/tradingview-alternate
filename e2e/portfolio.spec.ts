@@ -15,6 +15,8 @@ async function seriousA11yIssues(page: Page) {
 }
 
 test("portfolio is locked, unlocks with the password, syncs and shows P&L", async ({ page, request }) => {
+  // The first sync prices history from Binance's public API, which can be slow at times.
+  test.setTimeout(180_000);
   // Data endpoints refuse requests without the session cookie.
   expect((await request.get("/api/portfolio/balances")).status()).toBe(401);
 
@@ -27,7 +29,7 @@ test("portfolio is locked, unlocks with the password, syncs and shows P&L", asyn
 
   await page.getByLabel("Password").fill("e2e-portfolio-pass");
   await page.getByRole("button", { name: "Unlock" }).click();
-  await expect(page.getByText("Realized P&L over time")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("Realized P&L over time")).toBeVisible({ timeout: 150_000 });
   await expect(page.getByRole("button", { name: "Sync" })).toBeVisible({ timeout: 90_000 });
   await expect(page.getByText("Win rate")).toBeVisible();
   await expect(page.getByText(/closed trades/)).toBeVisible();

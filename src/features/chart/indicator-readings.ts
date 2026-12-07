@@ -214,6 +214,23 @@ export function readIndicator(
         ? { text: "Volume flowing in", tone: "up" }
         : { text: "Volume flowing out", tone: "down" };
     }
+    case "cvd": {
+      // Compare the last 20 candles' price move with their order flow.
+      const back = Math.max(0, i - 20);
+      const c0 = at(values[0], back);
+      if (!num(v0) || !num(c0) || i === back) return null;
+      const p0 = bars[back]!.close;
+      const pricePct = p0 > 0 ? (bar.close - p0) / p0 : 0;
+      const flowUp = v0 > c0;
+      if (Math.abs(pricePct) < 0.002)
+        return flowUp
+          ? { text: "Flat price · buyers absorbing", tone: "up" }
+          : { text: "Flat price · sellers absorbing", tone: "down" };
+      if (pricePct > 0 && flowUp) return { text: "Buyers driving the rise", tone: "up" };
+      if (pricePct < 0 && !flowUp) return { text: "Sellers driving the drop", tone: "down" };
+      if (pricePct > 0) return { text: "Rally on weak buying ⚠", tone: "warn" };
+      return { text: "Dip being bought ⚠", tone: "warn" };
+    }
     case "mfi": {
       if (!num(v0)) return null;
       if (v0 >= 80) return { text: "Overbought · heavy buys", tone: "warn" };

@@ -72,7 +72,7 @@ test("indicators toggle on and off, persist, and mix with the recommended set", 
   await page.getByRole("button", { name: "Indicators" }).click();
   await page.getByRole("menuitemcheckbox", { name: /Money flow index/ }).click();
   await expect(legends).toHaveCount(2);
-  await expect(legends.filter({ hasText: "ADX" })).toContainText(/trend|choppy/);
+  await expect(legends.filter({ hasText: "ADX" })).toContainText(/trend|choppy/i);
   await page.reload();
   await expect(page.locator(".group\\/ind")).toHaveCount(2);
   await page.getByRole("button", { name: "Indicators" }).click();
@@ -172,5 +172,28 @@ test("opening the portfolio from the charts tears charts down cleanly (no “Obj
   await page.getByRole("link", { name: "Portfolio" }).first().click();
   await page.waitForURL("**/portfolio");
   await page.waitForTimeout(1000);
+  expect(errors).toEqual([]);
+});
+
+test("order flow: CVD indicator, Flow tab with big trades, walls and liquidations", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await openApp(page);
+  await page.getByRole("button", { name: "Indicators" }).click();
+  await page.getByRole("menuitemcheckbox", { name: /Cumulative volume delta/ }).click();
+  await expect(page.locator(".group\\/ind").filter({ hasText: "CVD" })).toContainText(
+    /driving|weak buying|being bought|absorbing/,
+  );
+  await page.getByRole("tab", { name: "Flow" }).click();
+  const flow = page.getByLabel("Order flow");
+  await expect(flow.getByRole("region", { name: "Big trades" })).toBeVisible();
+  await expect(flow.getByRole("region", { name: "Order book walls" })).toContainText(
+    /Within 1% of the price/,
+    {
+      timeout: 20_000,
+    },
+  );
+  await expect(flow.getByRole("region", { name: "Liquidations" })).toBeVisible();
+  await expect(flow.getByRole("switch")).toHaveCount(3);
   expect(errors).toEqual([]);
 });

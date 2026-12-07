@@ -148,3 +148,17 @@ export function mfi(bars: readonly Bar[], length: number): Series {
   }
   return out;
 }
+
+/**
+ * Cumulative volume delta from candles: each candle's delta = aggressive buy
+ * volume − aggressive sell volume = 2 × takerBuy − volume (base units), summed.
+ * Null until the first candle that carries the buy/sell split.
+ */
+export function cvd(bars: readonly { volume: number; takerBuyVolume?: number }[]): Series {
+  let acc: number | null = null;
+  return bars.map((b) => {
+    if (b.takerBuyVolume === undefined) return acc;
+    acc = (acc ?? 0) + (2 * b.takerBuyVolume - b.volume);
+    return acc;
+  });
+}

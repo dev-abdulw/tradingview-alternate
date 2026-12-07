@@ -25,6 +25,7 @@ const TAGLINE: Record<IndicatorKind, string> = {
   vwap: "Today's average price paid",
   obv: "Is volume flowing in or out?",
   mfi: "Buying vs selling pressure, with volume",
+  cvd: "Order flow: are buyers or sellers pushing?",
   bb: "Price range · squeezes before big moves",
   atr: "How much price moves per candle",
 };

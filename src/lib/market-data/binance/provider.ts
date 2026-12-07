@@ -346,6 +346,14 @@ export class BinanceProvider implements MarketDataProvider {
     });
   }
 
+  /**
+   * Any Binance market stream by name (e.g. "btcusdt@aggTrade"), sharing this
+   * provider's socket, reconnects and resubscribes. Callers validate payloads.
+   */
+  subscribeStream(stream: string, handler: (data: unknown) => void): Unsubscribe {
+    return this.streams.subscribe(stream, handler);
+  }
+
   subscribeTicker(symbol: string, onTicker: (t: Ticker) => void, opts: SubscribeOptions = {}): Unsubscribe {
     const key = toSymbolKey({ provider: "binance", market: this.market, symbol });
     const stream = `${symbol.toLowerCase()}@ticker`;
